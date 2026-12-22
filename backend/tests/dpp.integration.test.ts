@@ -1,0 +1,323 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import request from 'supertest';
+import type { Express } from 'express';
+import { loadEnv } from '../src/config/env.js';
+import { createDbConnection, initializeDatabase, type DbClient } from '../src/db/connection.js';
+import { seedDemoData } from '../src/db/seedDemo.js';
+import { createApp } from '../src/app.js';
+import type {
+  ExternalLlmClient,
+  LlmCompletionRequest,
+  LlmCompletionResult,
+} from '../src/services/llmClient.js';
+import { generateComplianceGapReport } from '../src/domain/gapReport.js';
+import { DATA_POINT_CATALOG } from '../src/domain/catalog.js';
+
+class MockExternalLlmClient implements ExternalLlmClient {
+  public readonly model = 'mock-external-llm-v1';
+  public lastRequest: LlmCompletionRequest | null = null;
+  public nextResponseContent = JSON.stringify({
+    fields: [
+      { pointNumber: 3, value: 'VoltCraft Mobility AG', confidence: 0.96 },
+      { pointNumber: 10, value: 3.8, unit: 'kg', confidence: 0.95 },
+      { pointNumber: 12, value: 'Li-ion LFP', confidence: 0.98 },
+      { pointNumber: 14, value: 'Class D dry powder / water mist', confidence: 0.91 },
+    ],
+    unmappedNotes: ['Datasheet rev 2.1 parsed'],
+  });
+
+  isConfigured(): boolean {
+    return true;
+  }
+
+  async complete(req: LlmCompletionRequest): Promise<LlmCompletionResult> {
+    this.lastRequest = req;
+    return {
+      content: this.nextResponseContent,
+      model: this.model,
+    };
+  }
+}
+
+describe('Avizaa DPP — EU Battery Passport Backend API', () => {
+  let db: DbClient;
+  let app: Express;
+  let mockLlm: MockExternalLlmClient;
+
+  let adminToken: string;
+  let repairerToken: string;
+  let authorityToken: string;
+  let tenantBToken: string;
+
+  const DEMO_GS1 = '/01/04012345678901/10/BATCH2027A/21/SN000142';
+
+  beforeAll(async () => {
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      DB_DIALECT: 'better-sqlite3',
+      DATABASE_URL: ':memory:',
+      APP_BASE_URL: 'https://dpp.avizaa.com',
+      JWT_SECRET: 'test-jwt-secret-minimum-32-characters-long',
+      FRONTEND_DIST_PATH: '/nonexistent-dist-for-api-tests',
+    });
+
+    db = createDbConnection(env);
+    await initializeDatabase(db);
+    await seedDemoData(db);
+
+    mockLlm = new MockExternalLlmClient();
+    app = createApp({ db, env, llmClient: mockLlm });
+
+    const adminLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'admin@avizaa.com', password: 'AvizaaAdmin!2027' });
+    adminToken = adminLogin.body.token;
+
+    const repairerLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'repairer@eurofix.eu', password: 'RepairUser!2027' });
+    repairerToken = repairerLogin.body.token;
+
+    const authorityLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'inspector@msa.europa.eu', password: 'Authority!2027' });
+    authorityToken = authorityLogin.body.token;
+
+    const tenantBReg = await request(app).post('/api/v1/auth/register-tenant').send({
+      tenantName: 'RivalCell SAS',
+      tenantSlug: 'rivalcell',
+      adminEmail: 'ops@rivalcell.fr',
+      password: 'RivalPassword!2027',
+    });
+    tenantBToken = tenantBReg.body.token;
+  });
+
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it('loads all 71 regulated + 1 voluntary (72 total) EU Battery Passport data points', async () => {
+    expect(DATA_POINT_CATALOG.length).toBe(72);
+    const res = await request(app).get('/api/v1/catalog');
+    expect(res.status).toBe(200);
+    expect(res.body.totalCount).toBe(72);
+  });
+
+  it('NEVER exposes LEGITIMATE_INTEREST or AUTHORITIES fields on unauthenticated GS1 requests', async () => {
+    const res = await request(app).get(`${DEMO_GS1}?format=json`);
+    expect(res.status).toBe(200);
+    expect(res.body.accessTierGranted).toBe('PUBLIC');
+    expect(res.body.fields.length).toBeGreaterThan(15);
+
+    const nonPublic = res.body.fields.filter(
+      (f: { accessTier: string }) => f.accessTier !== 'PUBLIC',
+    );
+    expect(nonPublic).toHaveLength(0);
+
+    const pointNumbers = res.body.fields.map((f: { pointNumber: number }) => f.pointNumber);
+    expect(pointNumbers).not.toContain(46);
+    expect(pointNumbers).not.toContain(48);
+    expect(pointNumbers).not.toContain(50);
+    expect(pointNumbers).not.toContain(62);
+  });
+
+  it('grants LEGITIMATE_INTEREST access to points 46–49 & 62–66 while still blocking point 50 (AUTHORITIES)', async () => {
+    const res = await request(app)
+      .get(`${DEMO_GS1}?format=json`)
+      .set('Authorization', `Bearer ${repairerToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.accessTierGranted).toBe('LEGITIMATE_INTEREST');
+
+    const pointNumbers = res.body.fields.map((f: { pointNumber: number }) => f.pointNumber);
+    expect(pointNumbers).toContain(46);
+    expect(pointNumbers).toContain(48);
+    expect(pointNumbers).toContain(62);
+    expect(pointNumbers).toContain(66);
+    // Point 50 MUST remain blocked for LEGITIMATE_INTEREST
+    expect(pointNumbers).not.toContain(50);
+  });
+
+  it('grants AUTHORITIES access to compliance test reports (point 50) as well as dismantling & SoH', async () => {
+    const res = await request(app)
+      .get(`${DEMO_GS1}?format=json`)
+      .set('Authorization', `Bearer ${authorityToken}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.accessTierGranted).toBe('AUTHORITIES');
+
+    const pointNumbers = res.body.fields.map((f: { pointNumber: number }) => f.pointNumber);
+    expect(pointNumbers).toContain(48);
+    expect(pointNumbers).toContain(50);
+    expect(pointNumbers).toContain(62);
+  });
+
+  it('exports scannable SVG and PNG QR codes for GS1 Digital Link URLs', async () => {
+    const svgRes = await request(app).get(`${DEMO_GS1}/qr?format=svg`);
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers['content-type']).toContain('image/svg+xml');
+    const svgContent = svgRes.text ?? Buffer.from(svgRes.body).toString('utf8');
+    expect(svgContent).toContain('<svg');
+
+    const pngRes = await request(app).get(`${DEMO_GS1}/qr?format=png&size=256`);
+    expect(pngRes.status).toBe(200);
+    expect(pngRes.headers['content-type']).toContain('image/png');
+    expect(Buffer.isBuffer(pngRes.body)).toBe(true);
+    expect(pngRes.body.length).toBeGreaterThan(200);
+  });
+
+  it('enforces strict multi-tenant isolation between Tenant A and Tenant B', async () => {
+    const listA = await request(app)
+      .get('/api/v1/passports')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(listA.status).toBe(200);
+    expect(listA.body.passports.length).toBeGreaterThanOrEqual(2);
+    const tenantAPassportId = listA.body.passports[0].id;
+
+    // Tenant B sees zero of Tenant A's passports
+    const listB = await request(app)
+      .get('/api/v1/passports')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(listB.status).toBe(200);
+    expect(listB.body.passports).toHaveLength(0);
+
+    // Tenant B cannot read Tenant A's passport by ID
+    const getCrossTenant = await request(app)
+      .get(`/api/v1/passports/${tenantAPassportId}`)
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(getCrossTenant.status).toBe(404);
+
+    // Tenant B cannot mutate Tenant A's fields
+    const putCrossTenant = await request(app)
+      .put(`/api/v1/passports/${tenantAPassportId}/fields`)
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({ fields: [{ pointNumber: 12, value: 'Tampered' }] });
+    expect(putCrossTenant.status).toBe(404);
+
+    // Tenant B cannot spoof Tenant A's tenantId in query params
+    const spoofRes = await request(app)
+      .get('/api/v1/passports?tenantId=00000000-0000-0000-0000-000000000000')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(spoofRes.status).toBe(403);
+  });
+
+  it('rejects exempt battery categories (PORTABLE, SLI, Industrial <= 2 kWh)', async () => {
+    const portableRes = await request(app)
+      .post('/api/v1/passports')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        gtin: '04099999999911',
+        modelCode: 'AA-PORT-01',
+        modelName: 'Portable AA Pack',
+        batteryCategory: 'PORTABLE',
+        capacityKwh: 0.01,
+        batchLot: 'B1',
+        serialNumber: 'S1',
+      });
+    expect(portableRes.status).toBe(422);
+    expect(portableRes.body.error).toBe('OUT_OF_REGULATORY_SCOPE');
+
+    const sliRes = await request(app)
+      .post('/api/v1/passports')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        gtin: '04099999999912',
+        modelCode: 'SLI-12V',
+        modelName: 'Conventional 12V Starter Battery',
+        batteryCategory: 'SLI',
+        capacityKwh: 0.9,
+        batchLot: 'B1',
+        serialNumber: 'S2',
+      });
+    expect(sliRes.status).toBe(422);
+
+    const smallIndRes = await request(app)
+      .post('/api/v1/passports')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        gtin: '04099999999913',
+        modelCode: 'IND-1.5K',
+        modelName: 'Small Industrial 1.5 kWh',
+        batteryCategory: 'INDUSTRIAL_GT_2KWH',
+        capacityKwh: 1.5,
+        batchLot: 'B1',
+        serialNumber: 'S3',
+      });
+    expect(smallIndRes.status).toBe(422);
+  });
+
+  it('enforces BMS SoH points 62–66 and keeps dormant fields 17–23 & 45 optional in Gap Report', () => {
+    const report = generateComplianceGapReport({
+      batteryCategory: 'LMT',
+      hasBms: true,
+      fields: [
+        { pointNumber: 1, value: 'urn:test:1' },
+        {
+          pointNumber: 43,
+          value: 'EU DoC',
+          documentUrl: 'https://example.com/doc.pdf',
+          integritySha256: null, // missing hash -> must be flagged
+        },
+      ],
+    });
+
+    const missingBmsNums = report.missingBmsFields.map((i) => i.pointNumber);
+    expect(missingBmsNums).toEqual([62, 63, 64, 65, 66]);
+
+    const dormantNums = report.dormantFeb2027.map((d) => d.pointNumber);
+    expect(dormantNums).toEqual([17, 18, 19, 20, 21, 22, 23, 45]);
+
+    // Dormant fields must NOT appear in missingMandatory
+    const mandatoryMissingNums = report.missingMandatory.map((i) => i.pointNumber);
+    for (const dormant of [17, 18, 19, 20, 21, 22, 23, 45]) {
+      expect(mandatoryMissingNums).not.toContain(dormant);
+    }
+
+    // Missing integrity hash on Point 43 must be flagged
+    expect(report.missingDocumentIntegrityHashes.map((h) => h.pointNumber)).toContain(43);
+  });
+
+  it('extracts structured fields via external LLM API and returns a Feb 2027 Compliance Gap Report', async () => {
+    const res = await request(app)
+      .post('/api/v1/extract/pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('batteryCategory', 'LMT')
+      .field('capacityKwh', '0.72')
+      .field('hasBms', 'true')
+      .field('datasheetText', 'VoltCraft Mobility AG e-bike battery 3.8 kg Li-ion LFP Class D extinguisher');
+
+    expect(res.status).toBe(200);
+    expect(res.body.llmModel).toBe('mock-external-llm-v1');
+    expect(res.body.extractedFields.length).toBe(4);
+    expect(res.body.gapReport.deadline).toBe('2027-02-18');
+    expect(res.body.gapReport.missingBmsFields.length).toBe(5);
+  });
+
+  it('strictly scopes Repair/Disposal AI Chat prompt context to caller access_tier', async () => {
+    mockLlm.nextResponseContent = 'Use water mist or Class D dry powder (Point 14).';
+
+    // 1. Unauthenticated PUBLIC chat — dismantling/test-report strings MUST NOT be sent to LLM
+    const publicChat = await request(app)
+      .post('/api/v1/passports/04012345678901/BATCH2027A/SN000142/chat')
+      .send({ message: 'How do I dismantle this pack and what is the test report number?' });
+
+    expect(publicChat.status).toBe(200);
+    expect(publicChat.body.accessTierUsed).toBe('PUBLIC');
+    const publicSystemPrompt = mockLlm.lastRequest?.messages[0]?.content ?? '';
+    expect(publicSystemPrompt).toContain('Point 14');
+    expect(publicSystemPrompt).not.toContain('Torx T15');
+    expect(publicSystemPrompt).not.toContain('TUV-2026-99412');
+
+    // 2. Authenticated LEGITIMATE_INTEREST chat — dismantling IS sent, Point 50 STILL excluded
+    const repairChat = await request(app)
+      .post('/api/v1/passports/04012345678901/BATCH2027A/SN000142/chat')
+      .set('Authorization', `Bearer ${repairerToken}`)
+      .send({ message: 'What tools are required to open the pack?' });
+
+    expect(repairChat.status).toBe(200);
+    expect(repairChat.body.accessTierUsed).toBe('LEGITIMATE_INTEREST');
+    const repairSystemPrompt = mockLlm.lastRequest?.messages[0]?.content ?? '';
+    expect(repairSystemPrompt).toContain('Torx T15');
+    expect(repairSystemPrompt).not.toContain('TUV-2026-99412');
+  });
+});
