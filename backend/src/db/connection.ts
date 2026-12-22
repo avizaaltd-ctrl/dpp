@@ -1,10 +1,13 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import knex, { type Knex } from 'knex';
 import type { AppEnv } from '../config/env.js';
 import { DATA_POINT_CATALOG } from '../domain/catalog.js';
 
 export type DbClient = Knex;
+
+const require = createRequire(import.meta.url);
 
 export function createDbConnection(env: AppEnv): DbClient {
   if (env.DB_DIALECT === 'mysql2') {
@@ -23,7 +26,15 @@ export function createDbConnection(env: AppEnv): DbClient {
     });
   }
 
-  // better-sqlite3 for zero-config local dev & automated Vitest runs
+  // better-sqlite3 is a devDependency for local dev & tests; production IONOS uses mysql2 or pg
+  try {
+    require.resolve('better-sqlite3');
+  } catch {
+    throw new Error(
+      'DB_DIALECT is set to "better-sqlite3", but "better-sqlite3" is not installed (devDependency omitted in production). Set DB_DIALECT=mysql2 or DB_DIALECT=pg with DATABASE_URL on IONOS.',
+    );
+  }
+
   const filename = env.DATABASE_URL;
   if (filename !== ':memory:') {
     fs.mkdirSync(path.dirname(path.resolve(filename)), { recursive: true });

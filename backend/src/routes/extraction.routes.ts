@@ -6,7 +6,7 @@ import type { PassportRepository } from '../db/repositories/passportRepository.j
 import { validateBatteryScope } from '../domain/catalog.js';
 import { authenticateRequired } from '../middleware/auth.js';
 import { requireRoles, requireTenantIsolation } from '../middleware/rbac.js';
-import type { ExternalLlmClient } from '../services/llmClient.js';
+import { LlmNotConfiguredError, type ExternalLlmClient } from '../services/llmClient.js';
 import { extractPassportFromPdf } from '../services/pdfExtractor.js';
 
 const ExtractMetaSchema = z.object({
@@ -78,6 +78,24 @@ export function createExtractionRouter(
 
         const originalFilename = req.file?.originalname ?? 'inline-datasheet.txt';
 
+        if (!llmClient.isConfigured()) {
+          const notConfigured = new LlmNotConfiguredError();
+          await passportRepo.recordExtractionJob({
+            tenantId: req.auth.tenantId!,
+            passportId: meta.passportId ?? null,
+            originalFilename,
+            llmModel: llmClient.model,
+            status: 'FAILED',
+            errorMessage: notConfigured.message,
+            createdBy: req.auth.userId,
+          });
+          res.status(503).json({
+            error: notConfigured.code,
+            message: notConfigured.message,
+          });
+          return;
+        }
+
         try {
           const result = await extractPassportFromPdf({
             pdfBuffer: req.file?.buffer,
@@ -115,6 +133,13 @@ export function createExtractionRouter(
             errorMessage: errMsg,
             createdBy: req.auth.userId,
           });
+          if (extractErr instanceof LlmNotConfiguredError) {
+            res.status(503).json({
+              error: extractErr.code,
+              message: extractErr.message,
+            });
+            return;
+          }
           res.status(502).json({
             error: 'EXTRACTION_FAILED',
             message: errMsg,

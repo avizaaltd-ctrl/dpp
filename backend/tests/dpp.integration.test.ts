@@ -320,4 +320,29 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(repairSystemPrompt).toContain('Torx T15');
     expect(repairSystemPrompt).not.toContain('TUV-2026-99412');
   });
+
+  it('returns 503 Service Unavailable with LLM_NOT_CONFIGURED when LLM_API_KEY is missing on /api/v1/extract/pdf', async () => {
+    const unconfiguredEnv = loadEnv({
+      NODE_ENV: 'test',
+      DB_DIALECT: 'better-sqlite3',
+      DATABASE_URL: ':memory:',
+      APP_BASE_URL: 'https://dpp.avizaa.com',
+      JWT_SECRET: 'test-jwt-secret-minimum-32-characters-long',
+      LLM_API_KEY: '',
+      FRONTEND_DIST_PATH: '/nonexistent-dist-for-api-tests',
+    });
+    const appWithoutLlm = createApp({ db, env: unconfiguredEnv });
+
+    const res = await request(appWithoutLlm)
+      .post('/api/v1/extract/pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('batteryCategory', 'LMT')
+      .field('capacityKwh', '0.72')
+      .field('hasBms', 'true')
+      .field('datasheetText', 'Sample datasheet without configured LLM key');
+
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('LLM_NOT_CONFIGURED');
+    expect(res.body.message).toContain('LLM_API_KEY');
+  });
 });

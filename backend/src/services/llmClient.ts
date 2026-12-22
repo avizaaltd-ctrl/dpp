@@ -23,6 +23,17 @@ export interface ExternalLlmClient {
   complete(request: LlmCompletionRequest): Promise<LlmCompletionResult>;
 }
 
+export class LlmNotConfiguredError extends Error {
+  public readonly code = 'LLM_NOT_CONFIGURED' as const;
+
+  constructor(
+    message = 'External LLM API is not configured. Set LLM_API_KEY and LLM_MODEL in your IONOS environment.',
+  ) {
+    super(message);
+    this.name = 'LlmNotConfiguredError';
+  }
+}
+
 /**
  * Lightweight external HTTP LLM client for IONOS Shared Server.
  * Never loads or runs local ML/LLM models — strictly delegates via LLM_API_KEY & LLM_MODEL.
@@ -46,9 +57,7 @@ export class HttpExternalLlmClient implements ExternalLlmClient {
 
   async complete(request: LlmCompletionRequest): Promise<LlmCompletionResult> {
     if (!this.isConfigured()) {
-      throw new Error(
-        'External LLM API is not configured. Set LLM_API_KEY and LLM_MODEL in your IONOS environment.',
-      );
+      throw new LlmNotConfiguredError();
     }
 
     const endpoint = `${this.baseUrl}/chat/completions`;
