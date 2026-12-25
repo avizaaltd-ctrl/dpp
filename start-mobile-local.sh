@@ -2,79 +2,221 @@
 set -euo pipefail
 
 # ==============================================================================
-# Avizaa DPP — Local Flutter Mobile Launcher (iOS Simulator / Android Emulator)
-# Works cleanly from an external hard disk on Apple Silicon / Intel macOS.
+# Avizaa DPP — External-Hard-Disk-Only Flutter + Android Wireless Launcher
+# Installs Flutter, OpenJDK 21, Android SDK/ADB, Gradle cache, and Pub cache
+# strictly inside ./.tools/ on your external drive (zero internal SSD bloat).
 # ==============================================================================
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MOBILE_DIR="$ROOT_DIR/mobile"
 TOOLS_DIR="$ROOT_DIR/.tools"
+
 PORTABLE_FLUTTER_DIR="$TOOLS_DIR/flutter"
+PORTABLE_JDK_DIR="$TOOLS_DIR/jdk"
+PORTABLE_ANDROID_SDK="$TOOLS_DIR/android-sdk"
+
 export PUB_CACHE="$TOOLS_DIR/pub-cache"
+export GRADLE_USER_HOME="$TOOLS_DIR/gradle-home"
+export ANDROID_HOME="$PORTABLE_ANDROID_SDK"
+export ANDROID_SDK_ROOT="$PORTABLE_ANDROID_SDK"
+export ANDROID_USER_HOME="$TOOLS_DIR/android-home"
 
-echo "=== Avizaa DPP — Local Flutter Mobile Launcher ==="
-echo "Project path: $MOBILE_DIR"
+mkdir -p "$TOOLS_DIR" "$PUB_CACHE" "$GRADLE_USER_HOME" "$ANDROID_USER_HOME"
 
-# 1. Locate Flutter (system PATH or portable .tools/flutter on external disk)
+# Activate portable binaries on PATH if present
 if [[ -x "$PORTABLE_FLUTTER_DIR/bin/flutter" ]]; then
   export PATH="$PORTABLE_FLUTTER_DIR/bin:$PATH"
 fi
 
-if ! command -v flutter >/dev/null 2>&1; then
-  if [[ "${1:-}" == "--install-portable" ]]; then
-    echo "Installing Flutter SDK (stable) onto external disk at $PORTABLE_FLUTTER_DIR ..."
-    mkdir -p "$TOOLS_DIR"
-    git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$PORTABLE_FLUTTER_DIR"
-    export PATH="$PORTABLE_FLUTTER_DIR/bin:$PATH"
-  else
-    echo ""
-    echo "Error: Flutter SDK is not installed yet."
-    echo "Option A (recommended on external hard disk): run:"
-    echo "  ./start-mobile-local.sh --install-portable"
-    echo "Option B (Homebrew on internal disk): run:"
-    echo "  brew install --cask flutter"
-    exit 1
-  fi
+if [[ -d "$PORTABLE_JDK_DIR/Contents/Home/bin" ]]; then
+  export JAVA_HOME="$PORTABLE_JDK_DIR/Contents/Home"
+  export PATH="$JAVA_HOME/bin:$PATH"
+elif [[ -d "$PORTABLE_JDK_DIR/bin" ]]; then
+  export JAVA_HOME="$PORTABLE_JDK_DIR"
+  export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
-echo "Using Flutter: $(which flutter)"
-flutter --version | head -n 2
+if [[ -d "$PORTABLE_ANDROID_SDK/platform-tools" ]]; then
+  export PATH="$PORTABLE_ANDROID_SDK/platform-tools:$PORTABLE_ANDROID_SDK/cmdline-tools/latest/bin:$PATH"
+fi
 
-# 2. Check if local backend is reachable on port 3001
+install_portable_flutter() {
+  if command -v flutter >/dev/null 2>&1; then
+    return
+  fi
+  echo ">>> Installing Flutter SDK (stable) onto external disk: $PORTABLE_FLUTTER_DIR"
+  git clone --depth 1 -b stable https://github.com/flutter/flutter.git "$PORTABLE_FLUTTER_DIR"
+  export PATH="$PORTABLE_FLUTTER_DIR/bin:$PATH"
+}
+
+install_portable_jdk() {
+  if [[ -n "${JAVA_HOME:-}" && -x "$JAVA_HOME/bin/java" ]]; then
+    echo ">>> Portable JDK already installed at $JAVA_HOME"
+    return
+  fi
+  local arch="aarch64"
+  [[ "$(uname -m)" == "x86_64" ]] && arch="x64"
+  local url="https://api.adoptium.net/v3/binary/latest/21/ga/mac/${arch}/jdk/hotspot/normal/eclipse"
+  local archive="$TOOLS_DIR/temurin-jdk21.tar.gz"
+  local extract_tmp="$TOOLS_DIR/jdk-tmp"
+
+  echo ">>> Downloading Portable OpenJDK 21 ($arch) onto external disk..."
+  rm -rf "$extract_tmp" "$PORTABLE_JDK_DIR"
+  mkdir -p "$extract_tmp"
+  curl -fL --progress-bar "$url" -o "$archive"
+  tar -xzf "$archive" -C "$extract_tmp"
+  rm -f "$archive"
+
+  local top_dir
+  top_dir="$(find "$extract_tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+  mv "$top_dir" "$PORTABLE_JDK_DIR"
+  rmdir "$extract_tmp" 2>/dev/null || true
+
+  if command -v xattr >/dev/null 2>&1; then
+    xattr -dr com.apple.quarantine "$PORTABLE_JDK_DIR" 2>/dev/null || true
+  fi
+
+  if [[ -d "$PORTABLE_JDK_DIR/Contents/Home/bin" ]]; then
+    export JAVA_HOME="$PORTABLE_JDK_DIR/Contents/Home"
+  else
+    export JAVA_HOME="$PORTABLE_JDK_DIR"
+  fi
+  export PATH="$JAVA_HOME/bin:$PATH"
+  echo ">>> JDK ready: $("$JAVA_HOME/bin/java" -version 2>&1 | head -n 1)"
+}
+
+install_portable_android_sdk() {
+  if [[ ! -x "$PORTABLE_ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager" ]]; then
+    echo ">>> Downloading Android Command-Line Tools onto external disk: $PORTABLE_ANDROID_SDK"
+    local tools_url
+    tools_url="$(curl -fsSL https://developer.android.com/studio 2>/dev/null | grep -oE 'https://dl\.google\.com/android/repository/commandlinetools-mac-[0-9]+_latest\.zip' | head -n 1 || true)"
+    tools_url="${tools_url:-https://dl.google.com/android/repository/commandlinetools-mac-11076708_latest.zip}"
+
+    local zip_file="$TOOLS_DIR/cmdline-tools.zip"
+    local tmp_dir="$TOOLS_DIR/cmdline-tmp"
+    rm -rf "$tmp_dir" "$PORTABLE_ANDROID_SDK/cmdline-tools/latest"
+    mkdir -p "$tmp_dir" "$PORTABLE_ANDROID_SDK/cmdline-tools"
+
+    curl -fL --progress-bar "$tools_url" -o "$zip_file"
+    unzip -q "$zip_file" -d "$tmp_dir"
+    rm -f "$zip_file"
+
+    mv "$tmp_dir/cmdline-tools" "$PORTABLE_ANDROID_SDK/cmdline-tools/latest"
+    rm -rf "$tmp_dir"
+  fi
+
+  export PATH="$PORTABLE_ANDROID_SDK/platform-tools:$PORTABLE_ANDROID_SDK/cmdline-tools/latest/bin:$PATH"
+
+  echo ">>> Accepting Android SDK licenses & installing platform-tools (adb), android-36, build-tools;36.0.0..."
+  yes | sdkmanager --sdk_root="$PORTABLE_ANDROID_SDK" --licenses >/dev/null 2>&1 || true
+  sdkmanager --sdk_root="$PORTABLE_ANDROID_SDK" \
+    "platform-tools" \
+    "platforms;android-36" \
+    "build-tools;36.0.0"
+
+  if command -v xattr >/dev/null 2>&1; then
+    xattr -dr com.apple.quarantine "$PORTABLE_ANDROID_SDK" 2>/dev/null || true
+  fi
+
+  if command -v flutter >/dev/null 2>&1; then
+    flutter config --android-sdk "$PORTABLE_ANDROID_SDK" >/dev/null
+    if [[ -n "${JAVA_HOME:-}" ]]; then
+      flutter config --jdk-dir "$JAVA_HOME" >/dev/null
+    fi
+  fi
+
+  echo ">>> Portable Android SDK & ADB ready at: $(which adb)"
+}
+
+pair_wireless_android() {
+  if ! command -v adb >/dev/null 2>&1; then
+    echo "ADB not installed yet. Running --setup-android onto external disk first..."
+    install_portable_flutter
+    install_portable_jdk
+    install_portable_android_sdk
+  fi
+
+  echo ""
+  echo "=== Wireless Android Debugging Setup (Same Wi-Fi) ==="
+  echo "On your Android phone:"
+  echo "  1. Settings -> Developer options -> Wireless debugging -> ON"
+  echo "  2. Tap 'Wireless debugging' -> tap 'Pair device with pairing code'"
+  echo ""
+  read -r -p "Enter PAIRING IP:PORT (e.g. 192.168.1.42:37123) [press Enter if already paired]: " PAIR_ADDR
+  if [[ -n "$PAIR_ADDR" ]]; then
+    read -r -p "Enter 6-digit Wi-Fi pairing code: " PAIR_CODE
+    adb pair "$PAIR_ADDR" "$PAIR_CODE"
+  fi
+
+  echo ""
+  echo "Now look at the MAIN 'Wireless debugging' screen (the port is DIFFERENT from the pairing port):"
+  read -r -p "Enter CONNECT IP:PORT (e.g. 192.168.1.42:41235): " CONN_ADDR
+  if [[ -n "$CONN_ADDR" ]]; then
+    adb connect "$CONN_ADDR"
+  fi
+
+  echo ""
+  echo "Connected ADB devices:"
+  adb devices
+}
+
+echo "=== Avizaa DPP — External-Disk Flutter Mobile Launcher ==="
+echo "Project path: $MOBILE_DIR"
+echo "Tools path:   $TOOLS_DIR (external disk)"
+
+case "${1:-}" in
+  --install-portable|--setup-android)
+    install_portable_flutter
+    install_portable_jdk
+    install_portable_android_sdk
+    echo ""
+    echo "All mobile tools are installed on your external hard disk!"
+    echo "Next step — connect your Android phone wirelessly:"
+    echo "  ./start-mobile-local.sh --pair-wireless"
+    exit 0
+    ;;
+  --pair-wireless)
+    pair_wireless_android
+    ;;
+esac
+
+if ! command -v flutter >/dev/null 2>&1; then
+  echo ""
+  echo "Error: Flutter SDK is not installed yet."
+  echo "Install Flutter + JDK 21 + Android SDK/ADB strictly onto your external hard disk:"
+  echo "  ./start-mobile-local.sh --setup-android"
+  exit 1
+fi
+
+if ! command -v adb >/dev/null 2>&1; then
+  echo ""
+  echo "Notice: Android SDK / ADB is not installed yet on your external hard disk."
+  echo "Run this once to install JDK 21 + Android SDK/ADB into .tools/:"
+  echo "  ./start-mobile-local.sh --setup-android"
+  exit 1
+fi
+
+# Check local backend on port 3001
 if ! curl -sf http://localhost:3001/health >/dev/null 2>&1; then
   echo ""
-  echo "Note: Local backend is not running on http://localhost:3001 yet."
+  echo "Warning: Local backend is not reachable on http://localhost:3001."
   echo "Keep ./auto-sync-local.sh or ./start-local.sh running in another terminal!"
 fi
 
-# 3. Ensure at least one Simulator / Emulator is booted on macOS
-if [[ "$(uname -s)" == "Darwin" ]]; then
-  if ! flutter devices 2>/dev/null | grep -qiE "simulator|emulator|iphone|android"; then
-    if command -v open >/dev/null 2>&1 && [[ -d "/Applications/Xcode.app" ]]; then
-      echo "Booting iOS Simulator..."
-      open -a Simulator || true
-      sleep 4
-    else
-      echo "Checking Android Emulators..."
-      EMU_ID="$(flutter emulators 2>/dev/null | awk -F'•' 'NF>=2 && $1 !~ /Id|To run/ {gsub(/^[ \t]+|[ \t]+$/, "", $1); print $1; exit}')"
-      if [[ -n "$EMU_ID" ]]; then
-        echo "Launching Android Emulator: $EMU_ID ..."
-        flutter emulators --launch "$EMU_ID" || true
-        sleep 6
-      fi
-    fi
-  fi
+# Forward Android phone's localhost:3001 -> Mac Mini's localhost:3001
+if adb devices 2>/dev/null | grep -qE $'\tdevice$'; then
+  echo ">>> Forwarding phone localhost:3001 -> Mac Mini localhost:3001 via adb reverse..."
+  adb reverse tcp:3001 tcp:3001 || true
+else
+  echo ""
+  echo "No Android phone connected yet. Run:"
+  echo "  ./start-mobile-local.sh --pair-wireless"
+  exit 1
 fi
 
-# 4. Install Dart packages & run on selected simulator/emulator
 cd "$MOBILE_DIR"
-mkdir -p "$PUB_CACHE"
 flutter pub get
 
 echo ""
-echo "Available devices:"
-flutter devices
-echo ""
-echo "Starting Avizaa DPP Mobile App..."
-echo "(iOS Simulator auto-connects to http://localhost:3001; Android Emulator auto-connects to http://10.0.2.2:3001)"
-exec flutter run
+echo "Launching Avizaa DPP on your Android phone (connected to http://localhost:3001)..."
+exec flutter run --dart-define=AVIZAA_API_URL=http://localhost:3001
