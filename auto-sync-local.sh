@@ -123,12 +123,12 @@ ensure_env_and_deps() {
 
   if [ "$force_backend" -eq 1 ] || [ ! -d "$ROOT_DIR/backend/node_modules" ]; then
     say_status "Installing backend dependencies."
-    (cd "$ROOT_DIR/backend" && npm install)
+    (cd "$ROOT_DIR/backend" && npm install --no-package-lock)
   fi
 
   if [ "$force_frontend" -eq 1 ] || [ ! -d "$ROOT_DIR/frontend/node_modules" ]; then
     say_status "Installing frontend dependencies."
-    (cd "$ROOT_DIR/frontend" && npm install)
+    (cd "$ROOT_DIR/frontend" && npm install --no-package-lock)
   fi
 }
 
@@ -193,6 +193,9 @@ while true; do
   echo "[auto-sync] Commit: $COMMIT_MSG"
 
   stop_servers
+
+  # Discard platform-specific lockfile drift (e.g., macOS arm64 npm metadata) before pulling
+  git -C "$ROOT_DIR" checkout -- backend/package-lock.json frontend/package-lock.json 2>/dev/null || true
 
   if ! git -C "$ROOT_DIR" pull --ff-only origin "$BRANCH"; then
     say_status "Git pull failed due to local changes. Restarting previous version."
