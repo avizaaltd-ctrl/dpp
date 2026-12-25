@@ -1,57 +1,77 @@
-# Modular Web & Mobile Architecture (QR + NFC Scanners) — Avizaa DPP
+# Avizaa DPP — Modular Web & Flutter Mobile Architecture (QR + NFC)
 
-Avizaa DPP is structured as a modular multi-platform codebase so **Web (`frontend/`)**, **Native Mobile (`mobile/` — iOS & Android)**, and **Backend (`backend/`)** share a single EU Battery Passport core with zero duplicated compliance or GS1 parsing logic.
+Avizaa DPP is structured as a modular multi-platform repository targeting **Web**, **iOS & Android (Flutter)**, and **IONOS Shared Linux Server** — all talking to a single EU Battery Passport REST API enforcing Regulation (EU) 2023/1542 Article 77(2) 3-tier RBAC server-side.
 
----
-
-## 1. Module Architecture
+## Architecture Overview
 
 ```mermaid
-flowchart TB
-    Core["packages/dpp-core (@avizaa/dpp-core)\nPure TypeScript · Zero DOM / Zero Node Deps\n- 72-Point Types & RBAC Contracts\n- GS1 Digital Link + QR + NFC NDEF URI Parser/Encoder\n- Cross-Platform AvizaaDppClient\n- QrScannerAdapter / NfcScannerAdapter / TokenStorageAdapter"]
+flowchart LR
+  subgraph Web["Web App (frontend/)"]
+    WUI["React UI + Live Webcam QR (jsQR) + Web NFC"]
+    WCore["@avizaa/dpp-core (packages/dpp-core/)"]
+    WUI --> WCore
+  end
 
-    Web["frontend/ (Vite + React Web App)\n- Same-Origin Web Adapter\n- Web NFC Adapter (Android Chrome)\n- Public Passport, Portal & AI Chat"]
+  subgraph Flutter["Flutter Mobile App (mobile/)"]
+    FUI["Material 3 Screens (Passports / QR / NFC / Server)"]
+    FQR["mobile_scanner (Live QR & GS1 DataMatrix)"]
+    FNFC["nfc_manager v4 + nfc_manager_ndef (Read & Factory Write)"]
+    FCore["lib/core/ (Gs1Parser, DppApiClient, SecureStorage)"]
+    FUI --> FQR
+    FUI --> FNFC
+    FQR --> FCore
+    FNFC --> FCore
+    FUI --> FCore
+  end
 
-    Mobile["mobile/ (React Native / Expo iOS & Android)\n- SecureStore Auth Adapter\n- Native NFC Reader/Writer (react-native-nfc-manager)\n- Native QR / DataMatrix Camera (expo-camera)"]
+  subgraph Backend["IONOS Backend API (backend/)"]
+    API["Express REST API + 3-Tier RBAC + GS1 Digital Link + AI Chat"]
+  end
 
-    Backend["backend/ (IONOS Node.js REST API)\n- GS1 Resolver (/01/:gtin/10/:batch/21/:serial)\n- Strict 3-Tier RBAC + Multi-Tenant Isolation\n- External LLM PDF Extractor & BMS Telemetry API"]
-
-    Core --> Web
-    Core --> Mobile
-    Web -->|HTTPS JSON| Backend
-    Mobile -->|HTTPS JSON| Backend
+  WCore -->|"HTTPS JSON + Bearer JWT"| API
+  FCore -->|"HTTPS JSON + Bearer JWT"| API
 ```
 
----
+## Module Breakdown
 
-## 2. Shared `@avizaa/dpp-core` Capabilities (`packages/dpp-core/`)
+| Directory | Responsibility |
+| --- | --- |
+| `backend/` | IONOS-compatible Express REST API, 72-point EU Battery Passport schema, strict 3-tier RBAC, GS1 resolver, QR SVG/PNG generator, BMS telemetry API, PDF/CSV gap exports, and external LLM Repair/Disposal Chat. |
+| `packages/dpp-core/` | Platform-agnostic TypeScript SDK (`@avizaa/dpp-core`) providing GS1 Digital Link parsing, NFC RTD-URI NDEF encoding/decoding, typed models, and HTTP client for Web & JS integrations. |
+| `frontend/` | React + Vite Web Portal & Public Passport UI consuming `@avizaa/dpp-core`, with **Live Camera QR Scanner** (`jsQR`), QR image upload, Android Web NFC, and Manufacturer Compliance Portal. |
+| `mobile/` | Modular **Flutter** iOS & Android application (`avizaa_dpp_mobile`) with live camera QR/DataMatrix viewfinder (`mobile_scanner`), native CoreNFC/Android NFC tag reader & factory NTAG 213/215/216 writer (`nfc_manager` v4), Keychain/Keystore secure session storage, and embedded Repair/Disposal AI Chat. |
 
-| Module | Purpose |
-| :--- | :--- |
-| `src/types.ts` | Canonical TypeScript interfaces for all 71+1 EU Battery Passport payloads, Compliance Gap Reports, BMS Telemetry, and 3-tier RBAC auth sessions. |
-| `src/gs1.ts` | `parseGs1DigitalLink()` parses full HTTPS URLs, relative `/01/...` paths, parenthesized GS1 strings `(01)...(10)...(21)...`, and raw FNC1 `\x1d` DataMatrix barcodes. `parseNdefUriRecord()` and `buildNdefUriPayload()` decode/encode standard NFC Forum RTD-URI records (NTAG 213/215/216). |
-| `src/apiClient.ts` | `AvizaaDppClient` works identically in Web (`baseUrl: ''`) and Native Mobile (`baseUrl: 'https://dpp.avizaa.com'`), including 1-call `resolveScannedPayload(rawQrOrNfc)`. |
-| `src/scanner.ts` | Clean `QrScannerAdapter`, `NfcScannerAdapter`, and `TokenStorageAdapter` contracts so camera and NFC hardware implementations stay cleanly isolated per platform. |
+## Running the Flutter Mobile App Locally (iOS / Android)
 
----
+### Prerequisites
+- Flutter SDK (3.24+ / tested on Flutter 3.50.0, Dart 3.14.0)
+- **iOS physical device** (CoreNFC requires real iPhone hardware + Apple Developer signing with the **Near Field Communication Tag Reading** capability enabled in Xcode)
+- **Android physical device** (with Camera & NFC enabled)
 
-## 3. Bootstrapping the Native iOS & Android Mobile App (`mobile/`)
+### 1. Install Dependencies & Run Tests
+```bash
+cd mobile
+flutter pub get
+flutter analyze
+flutter test
+```
 
-The `mobile/` folder already contains pre-wired adapters:
-- `mobile/src/services/dppMobileClient.ts` — plugs `expo-secure-store` into `AvizaaDppClient`.
-- `mobile/src/scanners/nativeNfcAdapter.ts` — wraps `react-native-nfc-manager` for **reading** NFC tags in the field and **writing** GS1 Digital Link NDEF URI tags on the manufacturing line.
-- `mobile/src/scanners/nativeQrAdapter.ts` — wraps `expo-camera` / VisionCamera QR scans into `ScanResult`.
+### 2. Run on iPhone or Android Connected to Your Mac Mini or IONOS Server
+Point `AVIZAA_API_URL` at your IONOS HTTPS domain (or your Mac Mini's local Wi-Fi IP while running `./auto-sync-local.sh`):
 
-### Quick Native Setup (Expo Development Build)
-> Note: Physical NFC hardware requires an Expo Dev Build (`npx expo prebuild` + Xcode on macOS for iOS CoreNFC or Android Studio for Android NFC), as Expo Go does not include custom NFC entitlements.
+```bash
+cd mobile
+# Against IONOS production server:
+flutter run --dart-define=AVIZAA_API_URL=https://dpp.avizaa.com
 
-1. Initialize Expo inside `mobile/` and install native scanner modules:
-   ```bash
-   cd mobile
-   npx expo install expo-camera expo-secure-store react-native-nfc-manager
-   ```
-2. Configure `app.json` permissions:
-   - **iOS**: `NSCameraUsageDescription`, `NFCReaderUsageDescription`, and `com.apple.developer.nfc.readersession.formats: ["NDEF"]`.
-   - **Android**: `android.permission.CAMERA` and `android.permission.NFC`.
-3. Point `createMobileDppService({ apiBaseUrl: 'https://<your-ionos-domain>', storage: secureStoreAdapter })` at your IONOS deployment.
-4. Scan any QR code or tap an NTAG215 battery sticker → `client.resolveScannedPayload(scan.rawPayload)` resolves the exact EU Battery Passport filtered strictly by the mobile user's logged-in `access_tier` (`PUBLIC`, `LEGITIMATE_INTEREST`, or `AUTHORITIES`).
+# Or against your Mac Mini local backend on the same Wi-Fi:
+flutter run --dart-define=AVIZAA_API_URL=http://192.168.1.50:3001
+```
+You can also change the API server URL live inside the app under the **Server** tab without rebuilding.
+
+## Supported GS1 & NFC Formats (100% Parity Across Web & Flutter)
+1. **Full GS1 Digital Link URL**: `https://dpp.avizaa.com/01/04012345678901/10/BATCH2027A/21/SN000142`
+2. **Relative Path**: `/01/04012345678901/10/BATCH2027A/21/SN000142`
+3. **Human-Readable GS1 Element String**: `(01)04012345678901(10)BATCH2027A(21)SN000142`
+4. **Raw GS1 DataMatrix (FNC1 `\x1d`)**: `]d2010401234567890110BATCH2027A\x1d21SN000142`
+5. **Physical NFC Tags (NTAG 213 / 215 / 216)**: Standard NFC Forum RTD-URI (`0x55`) NDEF records with prefix compression (`0x04` = `https://`).
