@@ -12,6 +12,11 @@
 	<string>Avizaa DPP uses the camera to scan EU Battery Passport GS1 QR and DataMatrix labels.</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>Avizaa DPP uses NFC to read and program EU Battery Passport NTAG 213/215/216 tags.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

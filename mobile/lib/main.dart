@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/api/dpp_api_client.dart';
 import 'core/storage/session_storage.dart';
@@ -6,18 +7,26 @@ import 'features/home/home_shell.dart';
 import 'scanners/nfc_scanner_service.dart';
 import 'scanners/scanner_contracts.dart';
 
-/// Default backend URL; override at build time via:
+/// Optional build-time override:
 /// `flutter run --dart-define=AVIZAA_API_URL=https://dpp.avizaa.com`
-const String kDefaultApiBaseUrl = String.fromEnvironment(
-  'AVIZAA_API_URL',
-  defaultValue: 'http://localhost:3001',
-);
+const String _envApiBaseUrl = String.fromEnvironment('AVIZAA_API_URL');
+
+/// Automatically picks the right local backend URL for Simulator vs Emulator:
+/// - Android Emulator reaches host localhost at `10.0.2.2`
+/// - iOS Simulator & desktop reach host localhost at `localhost`
+String resolveDefaultApiBaseUrl() {
+  if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    return 'http://10.0.2.2:3001';
+  }
+  return 'http://localhost:3001';
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = SecureSessionStorage();
   final apiClient = DppApiClient(
-    baseUrl: kDefaultApiBaseUrl,
+    baseUrl: resolveDefaultApiBaseUrl(),
     getToken: () async => (await storage.loadSession())?.token,
   );
   final nfcService = NativeNfcScannerService();
