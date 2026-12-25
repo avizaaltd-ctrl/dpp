@@ -73,7 +73,7 @@ export function createApp(deps: AppDependencies): Express {
   const frontendDist = path.resolve(env.FRONTEND_DIST_PATH);
   if (fs.existsSync(frontendDist)) {
     app.use(express.static(frontendDist));
-    app.get('/', (_req, res) => {
+    app.get(['/', '/portal'], (_req, res) => {
       res.sendFile(path.join(frontendDist, 'index.html'));
     });
   }

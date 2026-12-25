@@ -90,6 +90,17 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
           <strong>Seeded Demo Accounts:</strong>
           <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <button
+              id="btn-fill-admin"
+              type="button"
+              className="starter-chip"
+              onClick={() => {
+                setEmail('admin@avizaa.com');
+                setPassword('AvizaaAdmin!2027');
+              }}
+            >
+              Manufacturer Admin (Portal)
+            </button>
+            <button
               id="btn-fill-repairer"
               type="button"
               className="starter-chip"

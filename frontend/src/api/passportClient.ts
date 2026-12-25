@@ -1,4 +1,5 @@
 export type AccessTier = 'PUBLIC' | 'LEGITIMATE_INTEREST' | 'AUTHORITIES';
+export type BatteryCategory = 'EV' | 'LMT' | 'INDUSTRIAL_GT_2KWH';
 
 export interface PassportField {
   pointNumber: number;
@@ -33,7 +34,7 @@ export interface ResolvedPassportPayload {
     serialNumber: string;
     modelCode: string;
     modelName: string;
-    batteryCategory: 'EV' | 'LMT' | 'INDUSTRIAL_GT_2KWH';
+    batteryCategory: BatteryCategory;
     capacityKwh: number;
     isRechargeable: boolean;
     isStationaryBess: boolean;
@@ -58,6 +59,114 @@ export interface PublicPassportDirectoryItem {
   gs1Path: string;
 }
 
+export interface TenantPassportSummary {
+  id: string;
+  tenantId: string;
+  modelId: string;
+  uniqueIdentifier: string;
+  gtin: string;
+  batchLot: string;
+  serialNumber: string;
+  modelCode: string;
+  modelName: string;
+  batteryCategory: BatteryCategory;
+  capacityKwh: number;
+  isRechargeable: boolean;
+  isStationaryBess: boolean;
+  hasBms: boolean;
+  batteryStatus: string;
+  isPublished: boolean;
+  publishedAt: string | null;
+  createdAt: string;
+}
+
+export interface CatalogDataPoint {
+  pointNumber: number;
+  code: string;
+  label: string;
+  section: string;
+  annexReference: string;
+  accessTier: AccessTier;
+  valueType: string;
+  evRule: string;
+  lmtRule: string;
+  industrialRule: string;
+  requiresBms: boolean;
+  dormantFeb2027: boolean;
+  isRepetition: boolean;
+  requiresDocHash: boolean;
+}
+
+export interface GapItem {
+  pointNumber: number;
+  code: string;
+  label: string;
+  accessTier: AccessTier;
+  annexReference: string;
+  reason: string;
+}
+
+export interface ComplianceGapReport {
+  regulatoryBaseline: string;
+  deadline: string;
+  batteryCategory: BatteryCategory;
+  hasBms: boolean;
+  isRechargeable: boolean;
+  isStationaryBess: boolean;
+  readinessScorePercent: number;
+  compliantForFeb2027: boolean;
+  summary: {
+    requiredCount: number;
+    populatedRequiredCount: number;
+    missingMandatoryCount: number;
+    missingBmsCount: number;
+    missingIntegrityHashCount: number;
+    dormantFeb2027Count: number;
+  };
+  missingMandatory: GapItem[];
+  missingBmsFields: GapItem[];
+  missingDocumentIntegrityHashes: GapItem[];
+  dormantFeb2027: Array<{
+    pointNumber: number;
+    code: string;
+    label: string;
+    populated: boolean;
+    note: string;
+  }>;
+}
+
+export interface ExtractedFieldItem {
+  pointNumber: number;
+  code: string;
+  label: string;
+  accessTier: AccessTier;
+  value: unknown;
+  unit: string | null;
+  documentUrl: string | null;
+  integritySha256: string | null;
+  confidence: number;
+}
+
+export interface PdfExtractionResponse {
+  jobId: string;
+  llmModel: string;
+  pagesParsed: number;
+  extractedFields: ExtractedFieldItem[];
+  unmappedNotes: string[];
+  gapReport: ComplianceGapReport;
+}
+
+export interface UpsertFieldPayload {
+  pointNumber: number;
+  fieldKey?: string;
+  value?: unknown;
+  unit?: string | null;
+  documentUrl?: string | null;
+  integritySha256?: string | null;
+  accessTier?: AccessTier;
+  source?: 'MANUAL' | 'LLM_EXTRACTED' | 'BMS_SYNC';
+}
+
 export interface AuthSession {
   token: string;
   user: {
@@ -76,15 +185,31 @@ export interface ChatTurn {
   citedPoints?: number[];
 }
 
+async function parseErrorMessage(res: Response, fallback: string): Promise<string> {
+  const err = await res.json().catch(() => ({ message: fallback }));
+  return typeof err.message === 'string' ? err.message : fallback;
+}
+
 export async function fetchPublishedDirectory(): Promise<PublicPassportDirectoryItem[]> {
   const res = await fetch('/api/v1/public/passports', {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) {
-    throw new Error('Could not load published battery passports.');
+    throw new Error(await parseErrorMessage(res, 'Could not load published battery passports.'));
   }
   const data = (await res.json()) as { passports: PublicPassportDirectoryItem[] };
   return data.passports;
+}
+
+export async function fetchCatalog(): Promise<CatalogDataPoint[]> {
+  const res = await fetch('/api/v1/catalog', {
+    headers: { Accept: 'application/json' },
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Could not load EU 72-point catalog.'));
+  }
+  const data = (await res.json()) as { dataPoints: CatalogDataPoint[] };
+  return data.dataPoints;
 }
 
 export async function fetchPassportByGs1(
@@ -102,8 +227,7 @@ export async function fetchPassportByGs1(
     { headers },
   );
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: 'Battery passport not found.' }));
-    throw new Error(err.message ?? `HTTP ${res.status}`);
+    throw new Error(await parseErrorMessage(res, `HTTP ${res.status}`));
   }
   return (await res.json()) as ResolvedPassportPayload;
 }
@@ -115,10 +239,133 @@ export async function loginAccount(email: string, password: string): Promise<Aut
     body: JSON.stringify({ email, password }),
   });
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: 'Login failed.' }));
-    throw new Error(err.message ?? 'Invalid email or password.');
+    throw new Error(await parseErrorMessage(res, 'Invalid email or password.'));
   }
   return (await res.json()) as AuthSession;
+}
+
+export async function fetchTenantPassports(token: string): Promise<TenantPassportSummary[]> {
+  const res = await fetch('/api/v1/passports', {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Unable to load tenant passports.'));
+  }
+  const data = (await res.json()) as { passports: TenantPassportSummary[] };
+  return data.passports;
+}
+
+export async function fetchPassportGapReport(
+  passportId: string,
+  token: string,
+): Promise<{ passportId: string; uniqueIdentifier: string; gapReport: ComplianceGapReport }> {
+  const res = await fetch(`/api/v1/passports/${encodeURIComponent(passportId)}/gap-report`, {
+    headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Unable to generate Compliance Gap Report.'));
+  }
+  return (await res.json()) as {
+    passportId: string;
+    uniqueIdentifier: string;
+    gapReport: ComplianceGapReport;
+  };
+}
+
+export async function createTenantPassport(
+  payload: {
+    gtin: string;
+    modelCode: string;
+    modelName: string;
+    batteryCategory: string;
+    capacityKwh: number;
+    isRechargeable: boolean;
+    isStationaryBess: boolean;
+    hasBms: boolean;
+    batchLot: string;
+    serialNumber: string;
+    batteryStatus: string;
+    isPublished: boolean;
+    fields: UpsertFieldPayload[];
+  },
+  token: string,
+): Promise<TenantPassportSummary> {
+  const res = await fetch('/api/v1/passports', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to create battery passport.'));
+  }
+  const data = (await res.json()) as { passport: TenantPassportSummary };
+  return data.passport;
+}
+
+export async function upsertPassportFields(
+  passportId: string,
+  fields: UpsertFieldPayload[],
+  token: string,
+): Promise<{ passportId: string; fields: PassportField[] }> {
+  const res = await fetch(`/api/v1/passports/${encodeURIComponent(passportId)}/fields`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ fields }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'Failed to save passport fields.'));
+  }
+  return (await res.json()) as { passportId: string; fields: PassportField[] };
+}
+
+export async function extractDatasheetWithLlm(
+  params: {
+    file?: File | null;
+    datasheetText?: string;
+    batteryCategory: BatteryCategory;
+    capacityKwh: number;
+    hasBms: boolean;
+    isRechargeable: boolean;
+    isStationaryBess: boolean;
+    passportId?: string;
+  },
+  token: string,
+): Promise<PdfExtractionResponse> {
+  const form = new FormData();
+  form.append('batteryCategory', params.batteryCategory);
+  form.append('capacityKwh', String(params.capacityKwh));
+  form.append('hasBms', String(params.hasBms));
+  form.append('isRechargeable', String(params.isRechargeable));
+  form.append('isStationaryBess', String(params.isStationaryBess));
+  if (params.passportId) {
+    form.append('passportId', params.passportId);
+  }
+  if (params.file) {
+    form.append('file', params.file);
+  } else if (params.datasheetText) {
+    form.append('datasheetText', params.datasheetText);
+  }
+
+  const res = await fetch('/api/v1/extract/pdf', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: form,
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'PDF extraction failed.'));
+  }
+  return (await res.json()) as PdfExtractionResponse;
 }
 
 export async function sendRepairDisposalChat(params: {
@@ -149,8 +396,7 @@ export async function sendRepairDisposalChat(params: {
     },
   );
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ message: 'Chat service unavailable.' }));
-    throw new Error(err.message ?? 'Chat request failed.');
+    throw new Error(await parseErrorMessage(res, 'Chat service unavailable.'));
   }
   return (await res.json()) as {
     accessTierUsed: AccessTier;

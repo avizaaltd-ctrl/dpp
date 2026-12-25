@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { AuthSession } from './api/passportClient';
 import { LoginModal } from './components/LoginModal';
 import { DirectoryPage } from './pages/DirectoryPage';
+import { ManufacturerPortalPage } from './pages/ManufacturerPortalPage';
 import { PassportPage } from './pages/PassportPage';
 
 const GS1_PATH_REGEX = /^\/01\/([^/]+)\/10\/([^/]+)\/21\/([^/]+)\/?$/;
+const PORTAL_PATH_REGEX = /^\/portal\/?$/;
 const SESSION_STORAGE_KEY = 'avizaa_dpp_session';
 
 function loadStoredSession(): AuthSession | null {
@@ -44,6 +46,7 @@ export function App() {
   }
 
   const gs1Match = pathname.match(GS1_PATH_REGEX);
+  const isPortal = PORTAL_PATH_REGEX.test(pathname);
   const activeTier = session?.user.accessTier ?? 'PUBLIC';
   const tierChipClass =
     activeTier === 'AUTHORITIES'
@@ -56,20 +59,46 @@ export function App() {
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <a
-            href="/"
-            className="brand-link"
-            onClick={(e) => {
-              e.preventDefault();
-              navigate('/');
-            }}
-          >
-            <span className="brand-mark" aria-hidden="true">
-              AZ
-            </span>
-            <span>Avizaa DPP</span>
-            <span className="brand-sub">EU Battery Passport</span>
-          </a>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+            <a
+              href="/"
+              className="brand-link"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/');
+              }}
+            >
+              <span className="brand-mark" aria-hidden="true">
+                AZ
+              </span>
+              <span>Avizaa DPP</span>
+              <span className="brand-sub">EU Battery Passport</span>
+            </a>
+
+            <nav className="topbar-nav" aria-label="Primary">
+              <a
+                href="/"
+                className={`nav-link ${!isPortal && !gs1Match ? 'nav-link--active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/');
+                }}
+              >
+                Public Resolver
+              </a>
+              <a
+                id="nav-manufacturer-portal"
+                href="/portal"
+                className={`nav-link ${isPortal ? 'nav-link--active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/portal');
+                }}
+              >
+                Manufacturer Portal
+              </a>
+            </nav>
+          </div>
 
           <div className="topbar-actions">
             <span className={tierChipClass} title="Active EU Article 77(2) Access Tier">
@@ -99,7 +128,13 @@ export function App() {
         </div>
       </header>
 
-      {gs1Match ? (
+      {isPortal ? (
+        <ManufacturerPortalPage
+          session={session}
+          onOpenLogin={() => setShowLogin(true)}
+          onNavigate={navigate}
+        />
+      ) : gs1Match ? (
         <PassportPage
           gtin={decodeURIComponent(gs1Match[1])}
           batch={decodeURIComponent(gs1Match[2])}
