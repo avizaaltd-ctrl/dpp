@@ -18,10 +18,11 @@
    git clone https://github.com/avizaaltd-ctrl/dpp.git
    cd dpp
    ```
-3. Run the one-command launcher (installs dependencies, runs all 11 backend tests, seeds demo passports, and starts both servers):
+3. Run the **hands-free Auto-Sync & Voice Dev Runner** (installs portable Node 22 on your external drive, runs tests, starts both servers, and automatically pulls + reinstalls + restarts whenever new commits are pushed to `origin/main`):
    ```bash
-   ./start-local.sh
+   ./auto-sync-local.sh          # Spoken macOS status updates (use --quiet to mute)
    ```
+   *(Or use `./start-local.sh` for a single manual run without Git polling.)*
 4. Open `http://localhost:5173` in Safari or Chrome.
 5. Press `Ctrl+C` in Terminal when finished — both servers stop cleanly so you can safely eject your external hard disk.
 
