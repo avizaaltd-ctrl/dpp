@@ -472,10 +472,10 @@ export function PassportPage({
         </section>
       )}
 
-      <footer className="compliance-footer">
-        <span>Passport UID: {passport.uniqueIdentifier}</span>
-        <span>Avizaa DPP · EU Regulation 2023/1542</span>
-      </footer>
+      <div className="passport-uid-strip">
+        <span>Passport UID: <code>{passport.uniqueIdentifier}</code></span>
+        <span>GS1 Verified · Regulation (EU) 2023/1542</span>
+      </div>
 
       {showQrModal && (
         <QrExportModal

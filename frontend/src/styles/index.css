@@ -53,19 +53,38 @@
 }
 
 html,
-body {
+body,
+#root {
   margin: 0;
   padding: 0;
-  min-height: 100%;
-  background:
-    radial-gradient(circle at 8% 0%, hsla(161, 52%, 82%, 0.32), transparent 36%),
-    radial-gradient(circle at 92% 12%, hsla(39, 68%, 84%, 0.24), transparent 34%),
-    var(--bg-canvas);
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-main-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  background:
+    radial-gradient(circle at 8% 0%, hsla(161, 52%, 82%, 0.32), transparent 36%),
+    radial-gradient(circle at 92% 12%, hsla(39, 68%, 84%, 0.24), transparent 34%),
+    var(--bg-canvas);
 }
 
 a {
@@ -94,25 +113,32 @@ textarea {
   border: 0;
 }
 
-/* Top Navigation Bar */
+/* Fixed Branded Header */
 .topbar {
-  background: hsla(198, 46%, 9%, 0.94);
-  backdrop-filter: blur(12px);
+  flex: 0 0 auto;
+  background: linear-gradient(180deg, hsl(198, 48%, 10%) 0%, hsl(198, 46%, 8%) 100%);
   color: var(--text-on-dark);
-  border-bottom: 1px solid var(--border-on-dark);
-  position: sticky;
-  top: 0;
-  z-index: 30;
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, var(--accent-emerald), var(--accent-emerald-bright), var(--accent-gold)) 1;
+  box-shadow: 0 4px 16px rgba(8, 22, 29, 0.22);
+  z-index: 40;
 }
 
 .topbar-inner {
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 12px 18px;
+  padding: 11px 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
   flex-wrap: wrap;
 }
 
@@ -124,42 +150,54 @@ textarea {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.025em;
-  font-size: 1.08rem;
+  font-size: 1.06rem;
 }
 
 .brand-link:hover {
   text-decoration: none;
-  opacity: 0.92;
+  opacity: 0.94;
 }
 
 .brand-mark {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
   background: linear-gradient(135deg, var(--accent-emerald-bright), var(--accent-emerald));
   color: #fff;
   display: grid;
   place-items: center;
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
   letter-spacing: 0.03em;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 8px rgba(15, 118, 92, 0.35);
+  flex-shrink: 0;
 }
 
-.brand-sub {
+.brand-text-group {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.brand-name {
+  font-family: var(--font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.brand-tagline {
   display: none;
   font-family: var(--font-sans);
-  font-size: 0.73rem;
+  font-size: 0.69rem;
   font-weight: 500;
   color: var(--text-on-dark-muted);
-  border-left: 1px solid var(--border-on-dark);
-  padding-left: 10px;
   letter-spacing: 0.02em;
 }
 
-@media (min-width: 640px) {
-  .brand-sub {
-    display: inline-block;
+@media (min-width: 560px) {
+  .brand-tagline {
+    display: block;
   }
 }
 
@@ -267,11 +305,11 @@ textarea {
   border-color: rgba(255, 255, 255, 0.34);
 }
 
-/* Main Page Container */
+/* Main Page Container inside Scrollable Pane */
 .page-shell {
-  max-width: 1040px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 24px 18px 110px;
+  padding: 24px 20px 88px;
 }
 
 /* Dark Architectural Hero (Directory & Passport) */
@@ -1533,4 +1571,125 @@ textarea {
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-all;
+}
+
+/* Fixed Branded Footer */
+.app-footer {
+  flex: 0 0 auto;
+  background: hsl(198, 46%, 9%);
+  color: var(--text-on-dark-muted);
+  border-top: 1px solid var(--border-on-dark);
+  box-shadow: 0 -4px 16px rgba(8, 22, 29, 0.16);
+  z-index: 40;
+}
+
+.app-footer-inner {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-on-dark);
+}
+
+.footer-brand-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-emerald-bright);
+  flex-shrink: 0;
+}
+
+.footer-sep {
+  opacity: 0.45;
+}
+
+.footer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footer-deadline-pill {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: hsla(160, 68%, 45%, 0.18);
+  border: 1px solid hsla(160, 68%, 55%, 0.32);
+  color: hsl(160, 74%, 78%);
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.footer-hide-sm,
+.footer-hide-md {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .footer-hide-sm {
+    display: inline;
+  }
+}
+
+@media (min-width: 900px) {
+  .footer-hide-md {
+    display: inline;
+  }
+}
+
+.passport-uid-strip {
+  margin-top: 22px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* Keep floating Repair & Disposal AI Chat safely above fixed footer */
+.chat-launcher {
+  bottom: 62px;
+}
+
+.chat-drawer {
+  bottom: 62px;
+  height: min(580px, calc(100dvh - 148px));
+}
+
+/* Subtle architectural scrollbar inside scrollable content pane */
+.app-main-scroll::-webkit-scrollbar {
+  width: 9px;
+}
+
+.app-main-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-main-scroll::-webkit-scrollbar-thumb {
+  background: hsla(200, 20%, 50%, 0.28);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.app-main-scroll::-webkit-scrollbar-thumb:hover {
+  background: hsla(200, 20%, 40%, 0.45);
+  background-clip: content-box;
 }

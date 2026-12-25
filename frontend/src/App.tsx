@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AuthSession } from './api/passportClient';
 import { LoginModal } from './components/LoginModal';
 import { DirectoryPage } from './pages/DirectoryPage';
@@ -22,9 +22,13 @@ export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const [session, setSession] = useState<AuthSession | null>(loadStoredSession);
   const [showLogin, setShowLogin] = useState(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname);
+    const onPopState = () => {
+      setPathname(window.location.pathname);
+      scrollContainerRef.current?.scrollTo({ top: 0 });
+    };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
@@ -32,7 +36,7 @@ export function App() {
   function navigate(nextPath: string) {
     window.history.pushState({}, '', nextPath);
     setPathname(nextPath);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function handleLoginSuccess(nextSession: AuthSession) {
@@ -56,10 +60,10 @@ export function App() {
         : 'tier-chip tier-chip--public';
 
   return (
-    <>
+    <div className="app-shell">
       <header className="topbar">
         <div className="topbar-inner">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
+          <div className="topbar-left">
             <a
               href="/"
               className="brand-link"
@@ -71,8 +75,10 @@ export function App() {
               <span className="brand-mark" aria-hidden="true">
                 AZ
               </span>
-              <span>Avizaa DPP</span>
-              <span className="brand-sub">EU Battery Passport</span>
+              <span className="brand-text-group">
+                <span className="brand-name">Avizaa DPP</span>
+                <span className="brand-tagline">Avizaa LTD · EU Battery Passport</span>
+              </span>
             </a>
 
             <nav className="topbar-nav" aria-label="Primary">
@@ -128,27 +134,47 @@ export function App() {
         </div>
       </header>
 
-      {isPortal ? (
-        <ManufacturerPortalPage
-          session={session}
-          onOpenLogin={() => setShowLogin(true)}
-          onNavigate={navigate}
-        />
-      ) : gs1Match ? (
-        <PassportPage
-          gtin={decodeURIComponent(gs1Match[1])}
-          batch={decodeURIComponent(gs1Match[2])}
-          serial={decodeURIComponent(gs1Match[3])}
-          session={session}
-          onOpenLogin={() => setShowLogin(true)}
-        />
-      ) : (
-        <DirectoryPage onNavigate={navigate} />
-      )}
+      <div ref={scrollContainerRef} className="app-main-scroll">
+        {isPortal ? (
+          <ManufacturerPortalPage
+            session={session}
+            onOpenLogin={() => setShowLogin(true)}
+            onNavigate={navigate}
+          />
+        ) : gs1Match ? (
+          <PassportPage
+            gtin={decodeURIComponent(gs1Match[1])}
+            batch={decodeURIComponent(gs1Match[2])}
+            serial={decodeURIComponent(gs1Match[3])}
+            session={session}
+            onOpenLogin={() => setShowLogin(true)}
+          />
+        ) : (
+          <DirectoryPage onNavigate={navigate} />
+        )}
+      </div>
+
+      <footer className="app-footer" aria-label="Avizaa DPP Brand and Regulatory Footer">
+        <div className="app-footer-inner">
+          <div className="footer-brand">
+            <span className="footer-brand-dot" aria-hidden="true" />
+            <strong>Avizaa LTD</strong>
+            <span className="footer-sep">·</span>
+            <span>Avizaa DPP</span>
+            <span className="footer-hide-sm footer-sep">·</span>
+            <span className="footer-hide-sm">Regulation (EU) 2023/1542 (Guidance v5)</span>
+          </div>
+
+          <div className="footer-meta">
+            <span className="footer-hide-md">GS1 Digital Link · 71+1 Data Points · Art. 77(2) RBAC</span>
+            <span className="footer-deadline-pill">Deadline: 18 Feb 2027</span>
+          </div>
+        </div>
+      </footer>
 
       {showLogin && (
         <LoginModal onClose={() => setShowLogin(false)} onSuccess={handleLoginSuccess} />
       )}
-    </>
+    </div>
   );
 }

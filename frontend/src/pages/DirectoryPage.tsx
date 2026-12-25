@@ -171,11 +171,6 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           </div>
         )}
       </section>
-
-      <footer className="compliance-footer">
-        <span>Avizaa DPP · EU Battery Regulation (EU) 2023/1542 Compliance Platform</span>
-        <span>71 Regulated Data Points + Voluntary Pt 72 · Article 77(2) 3-Tier RBAC</span>
-      </footer>
     </main>
   );
 }
