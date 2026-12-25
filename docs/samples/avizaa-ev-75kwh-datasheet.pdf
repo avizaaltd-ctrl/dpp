@@ -1,0 +1,272 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [ 5 0 R 7 0 R ] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 3629 >>
+stream
+BT
+/F2 16 Tf
+1 0 0 1 42 770 Tm
+(AVIZAA ENERGY SYSTEMS GMBH) Tj
+/F2 12 Tf
+1 0 0 1 42 747 Tm
+(TECHNICAL SPECIFICATION & EU BATTERY PASSPORT DATASHEET \(EV\)) Tj
+/F1 9 Tf
+1 0 0 1 42 728 Tm
+(Document Ref: AVZ-EV-75K-DS-2026-R3  |  Regulation \(EU\) 2023/1542 \(Guidance v5\)) Tj
+/F1 9 Tf
+1 0 0 1 42 712 Tm
+(------------------------------------------------------------------------------) Tj
+/F2 11 Tf
+1 0 0 1 42 696 Tm
+(1. IDENTIFICATION & MANUFACTURER \(Annex XIII Pt 1, Points 1-11\)) Tj
+/F1 10 Tf
+1 0 0 1 42 678 Tm
+(Passport Operator: Avizaa Energy Systems GmbH \(EORI: DE8472910482910\)) Tj
+/F1 10 Tf
+1 0 0 1 42 661 Tm
+(Manufacturer Name: Avizaa Energy Systems GmbH) Tj
+/F1 10 Tf
+1 0 0 1 42 644 Tm
+(Contact Postal Address: Industriestrasse 42, 80939 Munich, Germany) Tj
+/F1 10 Tf
+1 0 0 1 42 627 Tm
+(Manufacturer Web & Email: https://avizaa.com | compliance@avizaa.com) Tj
+/F1 10 Tf
+1 0 0 1 42 610 Tm
+(Battery Category: EV \(Electric Vehicle Traction Battery Pack\)) Tj
+/F1 10 Tf
+1 0 0 1 42 593 Tm
+(Model Identification: AVZ-EV-75K-GEN3 \(GTIN: 04012345679557\)) Tj
+/F1 10 Tf
+1 0 0 1 42 576 Tm
+(Place of Manufacture: Munich, Bavaria, Germany \(DE\)) Tj
+/F1 10 Tf
+1 0 0 1 42 559 Tm
+(Date of Manufacture: 2026-12 \(December 2026\)) Tj
+/F1 10 Tf
+1 0 0 1 42 542 Tm
+(Total Pack Weight: 448.5 kg) Tj
+/F1 10 Tf
+1 0 0 1 42 525 Tm
+(Rated Capacity: 210 Ah \(Nominal Energy: 75.6 kWh\)) Tj
+/F1 9 Tf
+1 0 0 1 42 508 Tm
+() Tj
+/F2 11 Tf
+1 0 0 1 42 492 Tm
+(2. CHEMISTRY, SAFETY & CRITICAL RAW MATERIALS \(Points 12-15, 24\)) Tj
+/F1 10 Tf
+1 0 0 1 42 474 Tm
+(Battery Chemistry: Lithium-ion NMC 811 \(LiNi0.8Mn0.1Co0.1O2\)) Tj
+/F1 10 Tf
+1 0 0 1 42 457 Tm
+(Hazardous Substances \(other than Hg, Cd, Pb\): Lithium hexafluorophosphate \(LiPF6\),) Tj
+/F1 10 Tf
+1 0 0 1 42 440 Tm
+(  Ethylene carbonate \(EC\), Ethyl methyl carbonate \(EMC\), Dimethyl carbonate \(DMC\)) Tj
+/F1 10 Tf
+1 0 0 1 42 423 Tm
+(Usable Extinguishing Agent: Copious water spray cooling, water mist, or F-500 agent) Tj
+/F1 10 Tf
+1 0 0 1 42 406 Tm
+(Critical Raw Materials \(>0.1% w/w\): Cobalt, Lithium, Natural Graphite, Nickel, Copper) Tj
+/F1 10 Tf
+1 0 0 1 42 389 Tm
+(Share of Renewable Content \(Point 24\): 3.8 %) Tj
+/F1 9 Tf
+1 0 0 1 42 372 Tm
+() Tj
+/F2 11 Tf
+1 0 0 1 42 356 Tm
+(3. ELECTRICAL PERFORMANCE & DURABILITY \(Points 26-40\)) Tj
+/F1 10 Tf
+1 0 0 1 42 338 Tm
+(Minimal Voltage: 288.0 V \(-20 to 55 C\)) Tj
+/F1 10 Tf
+1 0 0 1 42 321 Tm
+(Nominal Voltage: 360.0 V \(25 C\)) Tj
+/F1 10 Tf
+1 0 0 1 42 304 Tm
+(Maximum Voltage: 403.2 V \(0 to 45 C\)) Tj
+/F1 10 Tf
+1 0 0 1 42 287 Tm
+(Original Power Capability: 185000 W \(185 kW peak 10s\)) Tj
+/F1 10 Tf
+1 0 0 1 42 270 Tm
+(Power Limits: Continuous discharge 120 kW, Max DC fast charge 150 kW \(10 to 45 C\)) Tj
+/F1 10 Tf
+1 0 0 1 42 253 Tm
+(Expected Battery Lifetime: 2000 cycles) Tj
+/F1 10 Tf
+1 0 0 1 42 236 Tm
+(Reference Test for Cycle Lifetime: UN GTR No. 22 / ISO 12405-4 at 25 C) Tj
+/F1 10 Tf
+1 0 0 1 42 219 Tm
+(Capacity Threshold for Exhaustion \(EV Point 33\): 70 % of original rated capacity) Tj
+/F1 10 Tf
+1 0 0 1 42 202 Tm
+(Idle Storage Temperature Range \(Point 34\): -30 C to +60 C \(Ref: IEC 62660-2\)) Tj
+/F1 10 Tf
+1 0 0 1 42 185 Tm
+(Commercial Warranty Calendar Life \(Point 35\): 8 years or 160,000 km) Tj
+/F1 10 Tf
+1 0 0 1 42 168 Tm
+(Initial Round Trip Energy Efficiency \(Point 36\): 95.4 %) Tj
+/F1 10 Tf
+1 0 0 1 42 151 Tm
+(Round Trip Energy Efficiency at 50% Cycle-Life \(Point 37\): 93.1 %) Tj
+/F1 10 Tf
+1 0 0 1 42 134 Tm
+(Internal Resistance \(Point 38\): Cell 0.92 mOhm; Pack 28.5 mOhm) Tj
+/F1 10 Tf
+1 0 0 1 42 117 Tm
+(Cycle-Life Test C-Rates: Charge C-rate 1.0 C \(Pt 39\); Discharge C-rate 1.0 C \(Pt 40\)) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 3628 >>
+stream
+BT
+/F2 14 Tf
+1 0 0 1 42 770 Tm
+(AVIZAA EV-75K DATASHEET - PAGE 2 \(COMPLIANCE, DISMANTLING & BMS\)) Tj
+/F1 9 Tf
+1 0 0 1 42 749 Tm
+(------------------------------------------------------------------------------) Tj
+/F2 11 Tf
+1 0 0 1 42 733 Tm
+(4. MARKINGS, CONFORMITY & WASTE MANAGEMENT \(Points 41-44\)) Tj
+/F1 10 Tf
+1 0 0 1 42 715 Tm
+(Article 13\(4\) Marking: Crossed-out wheeled bin symbol and CE marking permanently applied.) Tj
+/F1 10 Tf
+1 0 0 1 42 698 Tm
+(Article 13\(5\) Heavy Metal Marking: Not applicable \(Cd < 0.002%, Pb < 0.004%\).) Tj
+/F1 10 Tf
+1 0 0 1 42 681 Tm
+(EU Declaration of Conformity \(Point 43\): https://docs.avizaa.com/doc/AVZ-EV-75K-DoC.pdf) Tj
+/F1 10 Tf
+1 0 0 1 42 664 Tm
+(Waste Battery Prevention & Management \(Point 44, Art 74\): High-voltage EV battery.) Tj
+/F1 10 Tf
+1 0 0 1 42 647 Tm
+(  Never dispose in municipal waste. Return exclusively through authorized OEM EV dealers) Tj
+/F1 10 Tf
+1 0 0 1 42 630 Tm
+(  or certified ADR Class 9 battery recycling facilities.) Tj
+/F1 9 Tf
+1 0 0 1 42 613 Tm
+() Tj
+/F2 11 Tf
+1 0 0 1 42 597 Tm
+(5. RESTRICTED REPAIR, SPARES & DISMANTLING \(LEGITIMATE_INTEREST, Pts 46-49\)) Tj
+/F1 10 Tf
+1 0 0 1 42 579 Tm
+(Detailed Composition \(Pt 46\): Cathode LiNi0.8Mn0.1Co0.1O2 \(811\), Anode Artificial) Tj
+/F1 10 Tf
+1 0 0 1 42 562 Tm
+(  Graphite + 5% SiOx, Electrolyte 1.2M LiPF6 in EC/EMC/DMC \(3:4:3\) with 2% VC additive.) Tj
+/F1 10 Tf
+1 0 0 1 42 545 Tm
+(Spare Parts Catalog \(Pt 47\): HV Junction Box AVZ-HVJB-400, BMS Master AVZ-BMS-EV3,) Tj
+/F1 10 Tf
+1 0 0 1 42 528 Tm
+(  Cooling Plate Seal AVZ-CPS-75. Portal: https://spares.avizaa.com/ev-75k) Tj
+/F1 10 Tf
+1 0 0 1 42 511 Tm
+(Dismantling Information \(Pt 48\): 96S2P prismatic layout \(8 modules x 12S2P\). Pull MSD) Tj
+/F1 10 Tf
+1 0 0 1 42 494 Tm
+(  manual service disconnect, wait 10 min, verify < 60V DC, remove 24x M8 lid bolts.) Tj
+/F1 10 Tf
+1 0 0 1 42 477 Tm
+(  Exploded Diagram URL: https://docs.avizaa.com/dismantling/AVZ-EV-75K-exploded.pdf) Tj
+/F1 10 Tf
+1 0 0 1 42 460 Tm
+(Safety Measures \(Pt 49\): Class 00/0 1000V insulated gloves, arc-flash face shield,) Tj
+/F1 10 Tf
+1 0 0 1 42 443 Tm
+(  insulated socket set, discharge below 30% SoC prior to module removal.) Tj
+/F1 10 Tf
+1 0 0 1 42 426 Tm
+(  Safety Manual URL: https://docs.avizaa.com/safety/AVZ-EV-75K-safety.pdf) Tj
+/F1 9 Tf
+1 0 0 1 42 409 Tm
+() Tj
+/F2 11 Tf
+1 0 0 1 42 393 Tm
+(6. INDIVIDUAL BATTERY & BMS TELEMETRY \(LEGITIMATE_INTEREST, Pts 51-67\)) Tj
+/F1 10 Tf
+1 0 0 1 42 375 Tm
+(Individual Rated Capacity \(Pt 51\): 210 Ah | Capacity Fade \(Pt 52\): 0.0 %) Tj
+/F1 10 Tf
+1 0 0 1 42 358 Tm
+(Individual Power \(Pt 53\): 185000 W | Power Fade \(Pt 54\): 0.0 %) Tj
+/F1 10 Tf
+1 0 0 1 42 341 Tm
+(Internal Resistance \(Pt 55\): 0.0285 Ohm | Resistance Increase \(Pt 56\): 0.0 %) Tj
+/F1 10 Tf
+1 0 0 1 42 324 Tm
+(Expected Lifetime: 2000 cycles \(Pt 59\) / 10 years \(Pt 60\)) Tj
+/F1 10 Tf
+1 0 0 1 42 307 Tm
+(EV State of Certified Energy - SOCE \(Pt 61\): 100.0 %) Tj
+/F1 10 Tf
+1 0 0 1 42 290 Tm
+(BMS State of Health \(Factory\): Remaining capacity 210 Ah \(Pt 62\),) Tj
+/F1 10 Tf
+1 0 0 1 42 273 Tm
+(  Remaining power 185000 W \(Pt 63\), Remaining round trip efficiency 95.4 % \(Pt 64\),) Tj
+/F1 10 Tf
+1 0 0 1 42 256 Tm
+(  Self-discharge evolution 1.1 %/month \(Pt 65\), Ohmic resistance 0.0285 Ohm \(Pt 66\).) Tj
+/F1 10 Tf
+1 0 0 1 42 239 Tm
+(Battery Status \(Pt 67\): original) Tj
+/F1 9 Tf
+1 0 0 1 42 222 Tm
+() Tj
+/F1 9 Tf
+1 0 0 1 42 206 Tm
+(Note: SHA-256 document integrity hashes and Point 50 compliance test reports are) Tj
+/F1 9 Tf
+1 0 0 1 42 190 Tm
+(intentionally omitted in this draft datasheet to verify Compliance Gap Report detection.) Tj
+ET
+endstream
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000129 00000 n 
+0000000199 00000 n 
+0000000274 00000 n 
+0000000410 00000 n 
+0000004091 00000 n 
+0000004227 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R >>
+startxref
+7907
+%%EOF
