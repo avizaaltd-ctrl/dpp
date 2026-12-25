@@ -18,18 +18,115 @@ const pdfParse = require('pdf-parse/lib/pdf-parse.js') as (
 ) => Promise<{ text: string; numpages: number }>;
 
 const ExtractedFieldSchema = z.object({
-  pointNumber: z.number().int().min(1).max(72),
+  pointNumber: z.coerce.number().int().min(1).max(72),
   value: z.unknown(),
   unit: z.string().nullable().optional(),
-  documentUrl: z.string().url().nullable().optional(),
-  integritySha256: z.string().nullable().optional(),
-  confidence: z.number().min(0).max(1).default(0.8),
+  documentUrl: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => {
+      if (!v || !v.trim()) return null;
+      try {
+        return new URL(v.trim()).toString();
+      } catch {
+        return null;
+      }
+    }),
+  integritySha256: z
+    .string()
+    .nullable()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : null)),
+  confidence: z.coerce.number().min(0).max(1).default(0.8),
 });
 
 const LlmExtractionResponseSchema = z.object({
   fields: z.array(ExtractedFieldSchema).default([]),
   unmappedNotes: z.array(z.string()).default([]),
 });
+
+/**
+ * Parses LLM JSON output, and if the upstream model truncated mid-string/mid-array,
+ * salvages every complete top-level field object inside the "fields" array.
+ */
+export function parseLlmExtractionJson(rawContent: string): {
+  fields: z.infer<typeof ExtractedFieldSchema>[];
+  unmappedNotes: string[];
+  truncated: boolean;
+} {
+  const cleanJson = rawContent
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    const parsed = LlmExtractionResponseSchema.parse(JSON.parse(cleanJson));
+    return { ...parsed, truncated: false };
+  } catch (primaryErr) {
+    // Attempt salvage of complete objects inside "fields": [ { ... }, { ... }
+    const fieldsKeyIdx = cleanJson.indexOf('"fields"');
+    const arrayStart = fieldsKeyIdx >= 0 ? cleanJson.indexOf('[', fieldsKeyIdx) : -1;
+    if (arrayStart < 0) {
+      throw primaryErr;
+    }
+
+    const salvaged: z.infer<typeof ExtractedFieldSchema>[] = [];
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let objStart = -1;
+
+    for (let i = arrayStart + 1; i < cleanJson.length; i += 1) {
+      const ch = cleanJson[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === '\\') {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === '{') {
+        if (depth === 0) objStart = i;
+        depth += 1;
+      } else if (ch === '}') {
+        depth -= 1;
+        if (depth === 0 && objStart >= 0) {
+          const candidate = cleanJson.slice(objStart, i + 1);
+          try {
+            const validated = ExtractedFieldSchema.safeParse(JSON.parse(candidate));
+            if (validated.success) {
+              salvaged.push(validated.data);
+            }
+          } catch {
+            // Skip malformed object fragment
+          }
+          objStart = -1;
+        }
+      } else if (ch === ']' && depth === 0) {
+        break;
+      }
+    }
+
+    if (salvaged.length === 0) {
+      throw primaryErr;
+    }
+
+    return {
+      fields: salvaged,
+      unmappedNotes: [
+        `External LLM response was truncated before completion; salvaged ${salvaged.length} complete EU data points.`,
+      ],
+      truncated: true,
+    };
+  }
+}
 
 export interface ExtractedPassportField {
   pointNumber: number;
@@ -103,8 +200,8 @@ export async function extractPassportFromPdf(params: {
     'You are an EU Battery Regulation (EU) 2023/1542 (Guidance v5) compliance extraction engine.',
     'Extract ONLY facts explicitly stated in the provided battery datasheet text and map them to the official 72-point EU Battery Passport catalog below.',
     'Never fabricate values or SHA-256 hashes. Omit any field not present in the source text.',
-    'Return strictly valid JSON with shape:',
-    '{"fields":[{"pointNumber":10,"value":4.2,"unit":"kg","documentUrl":null,"integritySha256":null,"confidence":0.95}],"unmappedNotes":["..."]}',
+    'Return COMPACT minified single-line JSON (no pretty-printing, no markdown fences, omit unit/documentUrl/integritySha256 keys when null) with shape:',
+    '{"fields":[{"pointNumber":10,"value":4.2,"unit":"kg","confidence":0.95}],"unmappedNotes":["..."]}',
     '',
     'EU BATTERY PASSPORT CATALOG (1..72):',
     buildCatalogPromptSummary(),
@@ -113,7 +210,7 @@ export async function extractPassportFromPdf(params: {
   const completion = await params.llmClient.complete({
     jsonMode: true,
     temperature: 0,
-    maxTokens: 2500,
+    maxTokens: 8192,
     messages: [
       { role: 'system', content: systemPrompt },
       {
@@ -123,12 +220,7 @@ export async function extractPassportFromPdf(params: {
     ],
   });
 
-  const cleanJson = completion.content
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-
-  const parsedLlm = LlmExtractionResponseSchema.parse(JSON.parse(cleanJson));
+  const parsedLlm = parseLlmExtractionJson(completion.content);
 
   const extractedFields: ExtractedPassportField[] = [];
   for (const item of parsedLlm.fields) {

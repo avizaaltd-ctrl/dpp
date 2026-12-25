@@ -345,4 +345,27 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(res.body.error).toBe('LLM_NOT_CONFIGURED');
     expect(res.body.message).toContain('LLM_API_KEY');
   });
+
+  it('salvages complete fields cleanly when external LLM JSON is truncated mid-string', async () => {
+    const previousMock = mockLlm.nextResponseContent;
+    mockLlm.nextResponseContent =
+      '{"fields":[{"pointNumber":3,"value":"Avizaa Energy Systems GmbH","confidence":0.95},{"pointNumber":10,"value":4.6,"unit":"kg","confidence":0.92},{"pointNumber":14,"value":"Water mist (copious coo';
+
+    try {
+      const res = await request(app)
+        .post('/api/v1/extract/pdf')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .field('batteryCategory', 'LMT')
+        .field('capacityKwh', '0.90')
+        .field('hasBms', 'true')
+        .field('datasheetText', 'Sample truncated datasheet output test');
+
+      expect(res.status).toBe(200);
+      expect(res.body.extractedFields).toHaveLength(2);
+      expect(res.body.extractedFields.map((f: { pointNumber: number }) => f.pointNumber)).toEqual([3, 10]);
+      expect(res.body.unmappedNotes[0]).toContain('truncated');
+    } finally {
+      mockLlm.nextResponseContent = previousMock;
+    }
+  });
 });
