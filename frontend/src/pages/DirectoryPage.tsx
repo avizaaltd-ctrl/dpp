@@ -3,6 +3,7 @@ import {
   fetchPublishedDirectory,
   type PublicPassportDirectoryItem,
 } from '../api/passportClient';
+import { BatterySchematic } from '../components/BatterySchematic';
 
 interface DirectoryPageProps {
   onNavigate: (path: string) => void;
@@ -12,6 +13,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   const [passports, setPassports] = useState<PublicPassportDirectoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [gtin, setGtin] = useState('04012345678901');
   const [batch, setBatch] = useState('BATCH2027A');
   const [serial, setSerial] = useState('SN000142');
@@ -27,91 +29,133 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   function handleLookup(e: FormEvent) {
     e.preventDefault();
     if (!gtin.trim() || !batch.trim() || !serial.trim()) return;
-    onNavigate(`/01/${encodeURIComponent(gtin.trim())}/10/${encodeURIComponent(batch.trim())}/21/${encodeURIComponent(serial.trim())}`);
+    onNavigate(
+      `/01/${encodeURIComponent(gtin.trim())}/10/${encodeURIComponent(batch.trim())}/21/${encodeURIComponent(serial.trim())}`,
+    );
   }
+
+  const visiblePassports =
+    categoryFilter === 'ALL'
+      ? passports
+      : passports.filter((p) => p.batteryCategory === categoryFilter);
 
   return (
     <main className="page-shell">
-      <section className="passport-hero">
-        <p className="passport-eyebrow">Avizaa LTD · Regulation (EU) 2023/1542</p>
-        <div className="directory-header">
-          <h1>EU Digital Battery Passport Resolver</h1>
-          <p>
-            Resolve any in-scope EV, LMT, or Industrial (&gt; 2 kWh) battery passport via its canonical GS1 Digital Link
-            (<code style={{ fontFamily: 'var(--font-mono)' }}>/01/&#123;gtin&#125;/10/&#123;batch&#125;/21/&#123;serial&#125;</code>).
-          </p>
-        </div>
+      <section className="hero-dark">
+        <div className="hero-layout">
+          <div>
+            <p className="hero-eyebrow">Avizaa LTD · Regulation (EU) 2023/1542 · Guidance v5</p>
+            <h1 className="hero-title">EU Digital Battery Passport Resolver</h1>
+            <p className="hero-subtitle">
+              Inspect verified lifecycle, safety, and compliance records for EV, LMT, and Industrial (&gt; 2 kWh)
+              batteries via standard GS1 Digital Link identifiers.
+            </p>
+          </div>
 
-        <form onSubmit={handleLookup} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
-          <div className="form-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="lookup-gtin">GTIN (01)</label>
-            <input
-              id="lookup-gtin"
-              className="form-input"
-              value={gtin}
-              onChange={(e) => setGtin(e.target.value)}
-              required
-            />
-          </div>
-          <div className="form-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="lookup-batch">Batch / Lot (10)</label>
-            <input
-              id="lookup-batch"
-              className="form-input"
-              value={batch}
-              onChange={(e) => setBatch(e.target.value)}
-              required
-            />
-          </div>
-          <div className="form-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="lookup-serial">Serial Number (21)</label>
-            <input
-              id="lookup-serial"
-              className="form-input"
-              value={serial}
-              onChange={(e) => setSerial(e.target.value)}
-              required
-            />
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button id="btn-resolve-gs1" type="submit" className="btn btn-primary" style={{ width: '100%' }}>
-              Resolve Passport
-            </button>
-          </div>
-        </form>
+          <form className="resolver-form" onSubmit={handleLookup}>
+            <div>
+              <label htmlFor="lookup-gtin">GTIN (AI 01)</label>
+              <input
+                id="lookup-gtin"
+                className="resolver-input"
+                value={gtin}
+                onChange={(e) => setGtin(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="lookup-batch">Batch / Lot (AI 10)</label>
+              <input
+                id="lookup-batch"
+                className="resolver-input"
+                value={batch}
+                onChange={(e) => setBatch(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label htmlFor="lookup-serial">Serial Number (AI 21)</label>
+              <input
+                id="lookup-serial"
+                className="resolver-input"
+                value={serial}
+                onChange={(e) => setSerial(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <button id="btn-resolve-gs1" type="submit" className="btn btn-hero" style={{ width: '100%' }}>
+                Resolve Passport →
+              </button>
+            </div>
+          </form>
+        </div>
       </section>
 
       {error && <div className="alert-error">{error}</div>}
 
       <section aria-labelledby="published-heading">
-        <h2 id="published-heading" style={{ fontSize: '1.05rem', margin: '0 0 8px' }}>
-          Published Battery Passports
-        </h2>
+        <div className="directory-section-header">
+          <h2 id="published-heading">Published Battery Passports ({visiblePassports.length})</h2>
+          <div className="filter-tabs" role="tablist" aria-label="Filter by battery category">
+            {[
+              { id: 'ALL', label: 'All Categories' },
+              { id: 'LMT', label: 'LMT' },
+              { id: 'INDUSTRIAL_GT_2KWH', label: 'Industrial > 2 kWh' },
+              { id: 'EV', label: 'EV' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={categoryFilter === tab.id}
+                className={`filter-tab ${categoryFilter === tab.id ? 'filter-tab--active' : ''}`}
+                onClick={() => setCategoryFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {loading ? (
           <p style={{ color: 'var(--text-secondary)' }}>Loading published passports…</p>
-        ) : passports.length === 0 ? (
+        ) : visiblePassports.length === 0 ? (
           <p style={{ color: 'var(--text-secondary)' }}>
-            No published passports found yet. Run <code>npm run seed</code> in <code>backend/</code> to seed demo batteries.
+            No published passports match this filter.
           </p>
         ) : (
           <div className="directory-grid">
-            {passports.map((p) => (
+            {visiblePassports.map((p) => (
               <article key={p.gs1Path} className="passport-card">
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <span className="badge badge--public">{p.batteryCategory.replace(/_/g, ' ')}</span>
-                  <span style={{ fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                    {p.capacityKwh} kWh {p.hasBms ? '· BMS' : ''}
-                  </span>
+                <div className="passport-card-head">
+                  <div>
+                    <span className="badge badge--li">{p.batteryCategory.replace(/_/g, ' ')}</span>
+                    <h3>{p.modelName}</h3>
+                  </div>
+                  <BatterySchematic category={p.batteryCategory} tone="light" />
                 </div>
-                <h2>{p.modelName}</h2>
+
+                <div className="passport-card-specs">
+                  <span>
+                    <strong>{p.capacityKwh} kWh</strong> capacity
+                  </span>
+                  <span>
+                    <strong>{p.hasBms ? 'BMS Active' : 'No BMS'}</strong>
+                  </span>
+                  <span style={{ textTransform: 'capitalize' }}>Status: {p.batteryStatus}</span>
+                </div>
+
                 <div className="passport-card-path">{p.gs1Path}</div>
-                <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 6 }}>
+
+                <div style={{ display: 'flex', gap: 10, marginTop: 'auto', paddingTop: 4 }}>
                   <button
                     type="button"
                     className="btn btn-primary"
+                    style={{ flex: 1 }}
                     onClick={() => onNavigate(p.gs1Path)}
                   >
-                    Open Public Passport
+                    Inspect Passport →
                   </button>
                   <a
                     href={`${p.gs1Path}/qr?format=svg`}
@@ -127,6 +171,11 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           </div>
         )}
       </section>
+
+      <footer className="compliance-footer">
+        <span>Avizaa DPP · EU Battery Regulation (EU) 2023/1542 Compliance Platform</span>
+        <span>71 Regulated Data Points + Voluntary Pt 72 · Article 77(2) 3-Tier RBAC</span>
+      </footer>
     </main>
   );
 }

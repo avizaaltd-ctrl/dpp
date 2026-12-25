@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   sendRepairDisposalChat,
   type AccessTier,
@@ -12,6 +12,59 @@ interface RepairDisposalChatProps {
   modelName: string;
   accessTier: AccessTier;
   token: string | null;
+}
+
+function renderInlineFormatting(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={idx}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.startsWith('`') && part.endsWith('`') && part.length > 2) {
+      return (
+        <code key={idx} style={{ fontFamily: 'var(--font-mono)', fontSize: '0.84em' }}>
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <Fragment key={idx}>{part}</Fragment>;
+  });
+}
+
+function FormattedReply({ content }: { content: string }) {
+  const lines = content.split('\n');
+  const blocks: ReactNode[] = [];
+  let listItems: string[] = [];
+
+  const flushList = (keyPrefix: string) => {
+    if (listItems.length === 0) return;
+    blocks.push(
+      <ul key={`${keyPrefix}-ul`}>
+        {listItems.map((item, idx) => (
+          <li key={idx}>{renderInlineFormatting(item)}</li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  };
+
+  lines.forEach((rawLine, idx) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList(`empty-${idx}`);
+      return;
+    }
+    const bulletMatch = line.match(/^[-*•]\s+(.*)$/);
+    if (bulletMatch) {
+      listItems.push(bulletMatch[1]);
+    } else {
+      flushList(`p-${idx}`);
+      blocks.push(<p key={`p-${idx}`}>{renderInlineFormatting(line)}</p>);
+    }
+  });
+  flushList('end');
+
+  return <div className="chat-formatted">{blocks}</div>;
 }
 
 export function RepairDisposalChat({
@@ -28,9 +81,17 @@ export function RepairDisposalChat({
   const [messages, setMessages] = useState<ChatTurn[]>([
     {
       role: 'assistant',
-      content: `Ask me about safe handling, fire extinguishing agents, hazardous substances, or EU Article 74 disposal for ${modelName}.`,
+      content: `Ask me about safe handling, fire extinguishing agents, hazardous substances, or EU Article 74 disposal for **${modelName}**.`,
     },
   ]);
+
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages, sending, open]);
 
   const starterPrompts =
     accessTier === 'PUBLIC'
@@ -98,6 +159,17 @@ export function RepairDisposalChat({
         className="chat-launcher"
         onClick={() => setOpen(true)}
       >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M12 3C7.03 3 3 6.58 3 11c0 2.04.86 3.9 2.28 5.31L4 21l4.86-1.46c.99.3 2.04.46 3.14.46 4.97 0 9-3.58 9-8s-4.03-9-9-9Z"
+            stroke="#9be7cf"
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <circle cx="9" cy="11" r="1.1" fill="#9be7cf" />
+          <circle cx="12" cy="11" r="1.1" fill="#9be7cf" />
+          <circle cx="15" cy="11" r="1.1" fill="#9be7cf" />
+        </svg>
         <span>Repair &amp; Disposal AI</span>
       </button>
     );
@@ -129,7 +201,11 @@ export function RepairDisposalChat({
             key={idx}
             className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble--user' : 'chat-bubble--assistant'}`}
           >
-            <div>{msg.content}</div>
+            {msg.role === 'assistant' ? (
+              <FormattedReply content={msg.content} />
+            ) : (
+              <div>{msg.content}</div>
+            )}
             {msg.citedPoints && msg.citedPoints.length > 0 && (
               <div className="chat-citations">
                 {msg.citedPoints.slice(0, 6).map((pt) => (
@@ -144,6 +220,7 @@ export function RepairDisposalChat({
         {sending && (
           <div className="chat-bubble chat-bubble--assistant">Checking authorized passport data…</div>
         )}
+        <div ref={messagesEndRef} />
       </div>
 
       <div className="chat-starters">

@@ -68,6 +68,7 @@ export function App() {
               AZ
             </span>
             <span>Avizaa DPP</span>
+            <span className="brand-sub">EU Battery Passport</span>
           </a>
 
           <div className="topbar-actions">
