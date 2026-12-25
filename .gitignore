@@ -17,6 +17,9 @@ backend/data/
 *.sqlite
 *.sqlite3
 
+# Local portable toolchain (Node.js & npm cache on external drive)
+.tools/
+
 # Logs & OS artifacts
 *.log
 .DS_Store
