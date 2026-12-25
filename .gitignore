@@ -20,3 +20,4 @@ backend/data/
 # Logs & OS artifacts
 *.log
 .DS_Store
+._*
