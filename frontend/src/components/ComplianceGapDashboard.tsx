@@ -11,6 +11,7 @@ interface ComplianceGapDashboardProps {
   title?: string;
   saving?: boolean;
   onSaveQuickFill?: (fields: UpsertFieldPayload[]) => Promise<void>;
+  onExport?: (format: 'pdf' | 'csv') => Promise<void>;
 }
 
 function tierBadgeClass(tier: AccessTier): string {
@@ -32,11 +33,23 @@ export function ComplianceGapDashboard({
   title = '18 February 2027 Compliance Gap Report',
   saving = false,
   onSaveQuickFill,
+  onExport,
 }: ComplianceGapDashboardProps) {
   const [draftValues, setDraftValues] = useState<Record<number, string>>({});
   const [draftUrls, setDraftUrls] = useState<Record<number, string>>({});
   const [draftHashes, setDraftHashes] = useState<Record<number, string>>({});
   const [showDormant, setShowDormant] = useState(false);
+  const [exportingFormat, setExportingFormat] = useState<'pdf' | 'csv' | null>(null);
+
+  async function handleExportClick(format: 'pdf' | 'csv') {
+    if (!onExport || exportingFormat) return;
+    setExportingFormat(format);
+    try {
+      await onExport(format);
+    } finally {
+      setExportingFormat(null);
+    }
+  }
 
   const score = report.readinessScorePercent;
   const radius = 38;
@@ -214,17 +227,42 @@ export function ComplianceGapDashboard({
           </div>
         </div>
 
-        {onSaveQuickFill && pendingCount > 0 && (
-          <button
-            id="btn-save-gap-fixes"
-            type="button"
-            className="btn btn-primary"
-            disabled={saving}
-            onClick={() => void handleSaveAll()}
-          >
-            {saving ? 'Saving…' : `Save ${pendingCount} Field${pendingCount > 1 ? 's' : ''} & Recalculate`}
-          </button>
-        )}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {onExport && (
+            <>
+              <button
+                id="btn-export-gap-pdf"
+                type="button"
+                className="btn btn-secondary"
+                disabled={exportingFormat !== null}
+                onClick={() => void handleExportClick('pdf')}
+              >
+                {exportingFormat === 'pdf' ? 'Generating PDF…' : 'Export Audit PDF'}
+              </button>
+              <button
+                id="btn-export-gap-csv"
+                type="button"
+                className="btn btn-secondary"
+                disabled={exportingFormat !== null}
+                onClick={() => void handleExportClick('csv')}
+              >
+                {exportingFormat === 'csv' ? 'Exporting CSV…' : 'Export CSV'}
+              </button>
+            </>
+          )}
+
+          {onSaveQuickFill && pendingCount > 0 && (
+            <button
+              id="btn-save-gap-fixes"
+              type="button"
+              className="btn btn-primary"
+              disabled={saving}
+              onClick={() => void handleSaveAll()}
+            >
+              {saving ? 'Saving…' : `Save ${pendingCount} Field${pendingCount > 1 ? 's' : ''} & Recalculate`}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="gap-kpi-grid">

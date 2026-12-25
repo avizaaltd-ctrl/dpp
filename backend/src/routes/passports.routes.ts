@@ -3,9 +3,16 @@ import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import type { PassportRepository } from '../db/repositories/passportRepository.js';
 import { DATA_POINT_CATALOG, validateBatteryScope } from '../domain/catalog.js';
-import { generateComplianceGapReport } from '../domain/gapReport.js';
+import {
+  generateComplianceGapReport,
+  type ComplianceGapReport,
+} from '../domain/gapReport.js';
 import { authenticateRequired } from '../middleware/auth.js';
 import { requireRoles, requireTenantIsolation } from '../middleware/rbac.js';
+import {
+  renderGapReportCsv,
+  renderGapReportPdf,
+} from '../services/gapReportExport.js';
 import { validateGs1Segments } from '../services/qrService.js';
 
 const FieldInputSchema = z.object({
@@ -238,6 +245,119 @@ export function createPassportsRouter(passportRepo: PassportRepository, env: App
           uniqueIdentifier: passport.uniqueIdentifier,
           gapReport,
         });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Export branded Compliance Gap Report (PDF or CSV) for a persisted passport
+  router.get(
+    '/passports/:id/gap-report/export',
+    authenticateRequired(env),
+    requireRoles('TENANT_ADMIN', 'TENANT_EDITOR', 'AUTHORITIES'),
+    async (req, res, next) => {
+      try {
+        const passportId = String(req.params.id);
+        const passport =
+          req.auth.role === 'AUTHORITIES'
+            ? await passportRepo.findPublishedById(passportId)
+            : await passportRepo.findByIdForTenant(req.auth.tenantId!, passportId);
+
+        if (!passport) {
+          res.status(404).json({ error: 'NOT_FOUND', message: 'Battery passport not found.' });
+          return;
+        }
+
+        const fields = await passportRepo.getAllFieldsForTenant(passport.tenantId, passport.id);
+        const gapReport = generateComplianceGapReport({
+          batteryCategory: passport.batteryCategory,
+          hasBms: passport.hasBms,
+          isRechargeable: passport.isRechargeable,
+          isStationaryBess: passport.isStationaryBess,
+          fields,
+        });
+
+        const format = String(req.query.format ?? 'pdf').toLowerCase();
+        const safeSlug = passport.modelCode.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 48);
+        const meta = {
+          reportTitle: `EU Battery Readiness Audit — ${passport.modelName}`,
+          organizationName: req.auth.organizationName ?? 'Avizaa DPP Operator',
+          modelName: passport.modelName,
+          uniqueIdentifier: passport.uniqueIdentifier,
+          gs1Path: `/01/${passport.gtin}/10/${passport.batchLot}/21/${passport.serialNumber}`,
+        };
+
+        if (format === 'csv') {
+          const csv = renderGapReportCsv(gapReport, meta);
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="avizaa-gap-report-${safeSlug}.csv"`,
+          );
+          res.send(csv);
+          return;
+        }
+
+        const pdfBuffer = await renderGapReportPdf(gapReport, meta);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="avizaa-gap-report-${safeSlug}.pdf"`,
+        );
+        res.send(pdfBuffer);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Export branded Compliance Gap Report (PDF or CSV) from a preliminary/extracted report payload
+  const ExportDraftReportSchema = z.object({
+    title: z.string().min(1).max(160).default('EU Battery Readiness Audit (Preliminary)'),
+    gapReport: z.record(z.string(), z.unknown()),
+  });
+
+  router.post(
+    '/gap-report/export',
+    authenticateRequired(env),
+    requireRoles('TENANT_ADMIN', 'TENANT_EDITOR', 'AUTHORITIES'),
+    async (req, res, next) => {
+      try {
+        const body = ExportDraftReportSchema.parse(req.body);
+        const gapReport = body.gapReport as unknown as ComplianceGapReport;
+        if (!gapReport?.summary || !Array.isArray(gapReport.missingMandatory)) {
+          res.status(400).json({
+            error: 'INVALID_GAP_REPORT',
+            message: 'Request body must include a valid ComplianceGapReport payload.',
+          });
+          return;
+        }
+
+        const format = String(req.query.format ?? 'pdf').toLowerCase();
+        const meta = {
+          reportTitle: body.title,
+          organizationName: req.auth.organizationName ?? 'Avizaa DPP Operator',
+        };
+
+        if (format === 'csv') {
+          const csv = renderGapReportCsv(gapReport, meta);
+          res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+          res.setHeader(
+            'Content-Disposition',
+            'attachment; filename="avizaa-gap-report-preliminary.csv"',
+          );
+          res.send(csv);
+          return;
+        }
+
+        const pdfBuffer = await renderGapReportPdf(gapReport, meta);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader(
+          'Content-Disposition',
+          'attachment; filename="avizaa-gap-report-preliminary.pdf"',
+        );
+        res.send(pdfBuffer);
       } catch (err) {
         next(err);
       }

@@ -9,6 +9,7 @@ import { PassportRepository } from './db/repositories/passportRepository.js';
 import { UserRepository } from './db/repositories/userRepository.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createBmsRouter } from './routes/bms.routes.js';
 import { createChatRouter } from './routes/chat.routes.js';
 import { createExtractionRouter } from './routes/extraction.routes.js';
 import { createGs1Router } from './routes/gs1.routes.js';
@@ -63,6 +64,7 @@ export function createApp(deps: AppDependencies): Express {
   // REST API v1
   app.use('/api/v1/auth', createAuthRouter(userRepo, env));
   app.use('/api/v1', createPassportsRouter(passportRepo, env));
+  app.use('/api/v1', createBmsRouter(passportRepo, env));
   app.use('/api/v1', createExtractionRouter(passportRepo, llmClient, env));
   app.use('/api/v1', createChatRouter(passportRepo, llmClient, env));
 

@@ -161,6 +161,50 @@ export class PassportRepository {
     return row ? mapPassportRow(row as Record<string, unknown>) : null;
   }
 
+  async findByGs1ForTenant(
+    tenantId: string,
+    gtin: string,
+    batchLot: string,
+    serialNumber: string,
+  ): Promise<PassportSummaryRecord | null> {
+    const row = await this.db('battery_passports as bp')
+      .join('battery_models as bm', function joinModel() {
+        this.on('bp.model_id', '=', 'bm.id').andOn('bp.tenant_id', '=', 'bm.tenant_id');
+      })
+      .where({
+        'bp.tenant_id': tenantId,
+        'bp.gtin': gtin,
+        'bp.batch_lot': batchLot,
+        'bp.serial_number': serialNumber,
+      })
+      .select(
+        'bp.*',
+        'bm.model_code',
+        'bm.model_name',
+        'bm.battery_category',
+        'bm.capacity_kwh',
+        'bm.is_rechargeable',
+        'bm.is_stationary_bess',
+        'bm.has_bms',
+      )
+      .first();
+
+    return row ? mapPassportRow(row as Record<string, unknown>) : null;
+  }
+
+  async updateBatteryStatusForTenant(
+    tenantId: string,
+    passportId: string,
+    batteryStatus: string,
+  ): Promise<void> {
+    await this.db('battery_passports')
+      .where({ tenant_id: tenantId, id: passportId })
+      .update({
+        battery_status: batteryStatus,
+        updated_at: new Date().toISOString(),
+      });
+  }
+
   async findPublishedByGs1(
     gtin: string,
     batchLot: string,

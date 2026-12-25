@@ -1,6 +1,8 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   createTenantPassport,
+  downloadPassportGapReport,
+  downloadPreliminaryGapReport,
   extractDatasheetWithLlm,
   fetchCatalog,
   fetchPassportGapReport,
@@ -17,6 +19,7 @@ import {
   type UpsertFieldPayload,
 } from '../api/passportClient';
 import { BatterySchematic } from '../components/BatterySchematic';
+import { BmsTelemetryPanel } from '../components/BmsTelemetryPanel';
 import { ComplianceGapDashboard } from '../components/ComplianceGapDashboard';
 
 interface ManufacturerPortalPageProps {
@@ -25,7 +28,7 @@ interface ManufacturerPortalPageProps {
   onNavigate: (path: string) => void;
 }
 
-type PortalTab = 'PASSPORTS' | 'EXTRACT' | 'PUBLISH';
+type PortalTab = 'PASSPORTS' | 'EXTRACT' | 'PUBLISH' | 'BMS';
 
 interface EditableDraftField {
   pointNumber: number;
@@ -459,6 +462,16 @@ export function ManufacturerPortalPage({
           >
             3. Create &amp; Publish Passport
           </button>
+          <button
+            id="tab-portal-bms"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'BMS'}
+            className={`portal-tab ${activeTab === 'BMS' ? 'portal-tab--active' : ''}`}
+            onClick={() => setActiveTab('BMS')}
+          >
+            4. Live BMS Telemetry
+          </button>
         </div>
       </section>
 
@@ -561,6 +574,14 @@ export function ManufacturerPortalPage({
                     title={`Feb 2027 Readiness — ${selectedPassport.modelName}`}
                     saving={savingGapFixes}
                     onSaveQuickFill={handleSaveGapQuickFill}
+                    onExport={(format) =>
+                      downloadPassportGapReport(
+                        selectedPassport.id,
+                        format,
+                        session.token,
+                        `avizaa-gap-report-${selectedPassport.modelCode}.${format}`,
+                      )
+                    }
                   />
                 )
               )}
@@ -831,6 +852,14 @@ export function ManufacturerPortalPage({
               <ComplianceGapDashboard
                 report={extractionResult.gapReport}
                 title="Preliminary Feb 2027 Readiness (From Extracted Datasheet)"
+                onExport={(format) =>
+                  downloadPreliminaryGapReport(
+                    `EU Battery Readiness Audit — Preliminary (${extractCategory})`,
+                    extractionResult.gapReport,
+                    format,
+                    session.token,
+                  )
+                }
               />
             </>
           )}
@@ -1124,6 +1153,21 @@ export function ManufacturerPortalPage({
             </div>
           </form>
         </div>
+      )}
+
+      {/* TAB 4: LIVE BMS TELEMETRY INGESTION */}
+      {activeTab === 'BMS' && (
+        <BmsTelemetryPanel
+          passports={passports}
+          token={session.token}
+          onNavigate={onNavigate}
+          onTelemetryIngested={(response) => {
+            if (response.passportId === selectedPassportId) {
+              setActiveGapReport(response.gapReport);
+            }
+            fetchTenantPassports(session.token).then(setPassports).catch(() => undefined);
+          }}
+        />
       )}
     </main>
   );

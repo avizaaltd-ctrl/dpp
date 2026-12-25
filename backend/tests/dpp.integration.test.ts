@@ -368,4 +368,129 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
       mockLlm.nextResponseContent = previousMock;
     }
   });
+
+  it('exports branded Compliance Gap Reports as valid PDF and RFC-4180 CSV with strict tenant isolation', async () => {
+    const listA = await request(app)
+      .get('/api/v1/passports')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const passportId = listA.body.passports[0].id;
+
+    // 1. Export persisted passport Gap Report as PDF
+    const pdfRes = await request(app)
+      .get(`/api/v1/passports/${passportId}/gap-report/export?format=pdf`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toContain('application/pdf');
+    expect(Buffer.isBuffer(pdfRes.body)).toBe(true);
+    expect(pdfRes.body.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+
+    // 2. Export persisted passport Gap Report as CSV
+    const csvRes = await request(app)
+      .get(`/api/v1/passports/${passportId}/gap-report/export?format=csv`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers['content-type']).toContain('text/csv');
+    expect(csvRes.text).toContain('Feb 2027 Readiness (%)');
+    expect(csvRes.text).toContain('DORMANT_FEB_2027');
+
+    // 3. Cross-tenant export blocked (404)
+    const crossTenantExport = await request(app)
+      .get(`/api/v1/passports/${passportId}/gap-report/export?format=pdf`)
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(crossTenantExport.status).toBe(404);
+
+    // 4. Export preliminary report via POST /api/v1/gap-report/export
+    const prelimReport = generateComplianceGapReport({
+      batteryCategory: 'LMT',
+      hasBms: true,
+      fields: [{ pointNumber: 1, value: 'urn:prelim:1' }],
+    });
+    const prelimPdf = await request(app)
+      .post('/api/v1/gap-report/export?format=pdf')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ title: 'Preliminary Audit Test', gapReport: prelimReport });
+    expect(prelimPdf.status).toBe(200);
+    expect(prelimPdf.body.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  });
+
+  it('ingests BMS State of Health (62–66) & usage telemetry (68–71) strictly within tenant boundary without leaking to PUBLIC', async () => {
+    // Create a fresh LMT BMS passport with zero BMS SoH fields initially
+    const createRes = await request(app)
+      .post('/api/v1/passports')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        gtin: '04012345679885',
+        modelCode: 'AVZ-BMS-TEST',
+        modelName: 'Avizaa BMS Telemetry Test Pack',
+        batteryCategory: 'LMT',
+        capacityKwh: 0.72,
+        hasBms: true,
+        batchLot: 'BMSTEST1',
+        serialNumber: 'SNBMS001',
+        batteryStatus: 'original',
+        isPublished: true,
+        fields: [{ pointNumber: 12, value: 'Li-ion NMC' }],
+      });
+    expect(createRes.status).toBe(201);
+    const createdId = createRes.body.passport.id;
+
+    // Cross-tenant BMS push from Tenant B MUST fail with 404
+    const crossTenantBms = await request(app)
+      .post('/api/v1/bms/telemetry')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        gtin: '04012345679885',
+        batchLot: 'BMSTEST1',
+        serialNumber: 'SNBMS001',
+        remainingCapacityAh: 18.5,
+      });
+    expect(crossTenantBms.status).toBe(404);
+
+    // Owning tenant pushes live BMS SoH (62–66) + status (67) + telemetry (68–71)
+    const bmsRes = await request(app)
+      .post('/api/v1/bms/telemetry')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        gtin: '04012345679885',
+        batchLot: 'BMSTEST1',
+        serialNumber: 'SNBMS001',
+        remainingCapacityAh: 19.1,
+        remainingPowerW: 702,
+        remainingRoundTripEfficiencyPct: 93.4,
+        selfDischargeRatePctPerMonth: 1.8,
+        ohmicResistanceOhm: 0.052,
+        batteryStatus: 'repurposed',
+        chargeDischargeCycles: 120,
+        operatingEnvironment: { avgTempC: 21.5, minRecordedC: 3.0, maxRecordedC: 39.2 },
+        stateOfCharge: { currentSocPct: 79, deepDischargeEvents: 1 },
+      });
+
+    expect(bmsRes.status).toBe(200);
+    expect(bmsRes.body.passportId).toBe(createdId);
+    expect(bmsRes.body.source).toBe('BMS_SYNC');
+    expect(bmsRes.body.accessTierEnforced).toBe('LEGITIMATE_INTEREST');
+    expect(bmsRes.body.updatedPoints).toEqual([62, 63, 64, 65, 66, 67, 68, 70, 71]);
+    // All 5 BMS SoH gaps (62–66) are now cleared in the recalculated Gap Report!
+    expect(bmsRes.body.gapReport.summary.missingBmsCount).toBe(0);
+
+    // Verify unauthenticated PUBLIC GS1 call STILL sees ZERO BMS telemetry fields
+    const pubRes = await request(app).get('/01/04012345679885/10/BMSTEST1/21/SNBMS001?format=json');
+    expect(pubRes.status).toBe(200);
+    expect(pubRes.body.passport.batteryStatus).toBe('repurposed');
+    const pubPts = pubRes.body.fields.map((f: { pointNumber: number }) => f.pointNumber);
+    for (const restrictedPt of [62, 63, 64, 65, 66, 68, 70, 71]) {
+      expect(pubPts).not.toContain(restrictedPt);
+    }
+
+    // Verify authenticated LEGITIMATE_INTEREST repairer DOES see the new BMS telemetry
+    const liRes = await request(app)
+      .get('/01/04012345679885/10/BMSTEST1/21/SNBMS001?format=json')
+      .set('Authorization', `Bearer ${repairerToken}`);
+    expect(liRes.status).toBe(200);
+    const pt62 = liRes.body.fields.find((f: { pointNumber: number }) => f.pointNumber === 62);
+    const pt68 = liRes.body.fields.find((f: { pointNumber: number }) => f.pointNumber === 68);
+    expect(pt62?.value).toBe(19.1);
+    expect(pt62?.source).toBe('BMS_SYNC');
+    expect(pt68?.value).toBe(120);
+  });
 });

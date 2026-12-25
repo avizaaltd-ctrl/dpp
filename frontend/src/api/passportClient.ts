@@ -368,6 +368,120 @@ export async function extractDatasheetWithLlm(
   return (await res.json()) as PdfExtractionResponse;
 }
 
+export interface BmsTelemetryPayload {
+  passportId?: string;
+  gtin?: string;
+  batchLot?: string;
+  serialNumber?: string;
+  socePct?: number;
+  remainingCapacityAh?: number;
+  remainingPowerW?: number;
+  remainingRoundTripEfficiencyPct?: number;
+  selfDischargeRatePctPerMonth?: number;
+  ohmicResistanceOhm?: number;
+  batteryStatus?: 'original' | 'repurposed' | 'reused' | 'remanufactured' | 'waste';
+  chargeDischargeCycles?: number;
+  negativeEvents?: Array<{
+    timestamp: string;
+    type: string;
+    severity: 'INFO' | 'WARNING' | 'CRITICAL';
+    note?: string;
+  }>;
+  operatingEnvironment?: {
+    avgTempC: number;
+    minRecordedC: number;
+    maxRecordedC: number;
+  };
+  stateOfCharge?: {
+    currentSocPct: number;
+    deepDischargeEvents: number;
+  };
+}
+
+export interface BmsTelemetryResponse {
+  passportId: string;
+  uniqueIdentifier: string;
+  gs1Path: string;
+  source: string;
+  accessTierEnforced: AccessTier;
+  updatedPoints: number[];
+  recordedAt: string;
+  gapReport: ComplianceGapReport;
+}
+
+function triggerBrowserBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadPassportGapReport(
+  passportId: string,
+  format: 'pdf' | 'csv',
+  token: string,
+  fallbackFilename?: string,
+): Promise<void> {
+  const res = await fetch(
+    `/api/v1/passports/${encodeURIComponent(passportId)}/gap-report/export?format=${format}`,
+    {
+      headers: { Authorization: `Bearer ${token}` },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, `Failed to export ${format.toUpperCase()} report.`));
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="([^"]+)"/i);
+  const filename = match?.[1] ?? fallbackFilename ?? `avizaa-gap-report.${format}`;
+  triggerBrowserBlobDownload(blob, filename);
+}
+
+export async function downloadPreliminaryGapReport(
+  title: string,
+  gapReport: ComplianceGapReport,
+  format: 'pdf' | 'csv',
+  token: string,
+): Promise<void> {
+  const res = await fetch(`/api/v1/gap-report/export?format=${format}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ title, gapReport }),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, `Failed to export ${format.toUpperCase()} report.`));
+  }
+  const blob = await res.blob();
+  triggerBrowserBlobDownload(blob, `avizaa-gap-report-preliminary.${format}`);
+}
+
+export async function ingestBmsTelemetry(
+  payload: BmsTelemetryPayload,
+  token: string,
+): Promise<BmsTelemetryResponse> {
+  const res = await fetch('/api/v1/bms/telemetry', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    throw new Error(await parseErrorMessage(res, 'BMS telemetry ingestion failed.'));
+  }
+  return (await res.json()) as BmsTelemetryResponse;
+}
+
 export async function sendRepairDisposalChat(params: {
   gtin: string;
   batch: string;

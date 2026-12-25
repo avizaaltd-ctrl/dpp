@@ -246,3 +246,59 @@ Optional Bearer JWT. Answers repair, safety, and end-of-life disposal questions 
   "citedPoints": [12, 13, 14, 44]
 }
 ```
+
+
+---
+
+## 7. Exportable Compliance Gap Report (PDF & CSV)
+
+### `GET /api/v1/passports/:id/gap-report/export?format=pdf|csv`
+Requires `TENANT_ADMIN`, `TENANT_EDITOR` (strictly scoped to caller's `tenant_id`), or `AUTHORITIES` (published passports).
+- `format=pdf` (default): Downloads a branded multi-page **Avizaa DPP EU Readiness Audit Report** (`application/pdf`, pure-JS `pdfkit`).
+- `format=csv`: Downloads an RFC-4180 CSV spreadsheet (`text/csv`) listing missing mandatory fields, missing BMS SoH (`62–66`), missing SHA-256 hashes, and dormant Feb 2027 fields (`17–23`, `45`).
+
+### `POST /api/v1/gap-report/export?format=pdf|csv`
+Requires `TENANT_ADMIN`, `TENANT_EDITOR`, or `AUTHORITIES`. Exports a branded PDF or CSV directly from a preliminary `ComplianceGapReport` JSON payload (such as right after PDF datasheet extraction).
+
+---
+
+## 8. Live BMS Telemetry Ingestion API
+
+### `POST /api/v1/bms/telemetry`
+Requires authenticated `TENANT_ADMIN` or `TENANT_EDITOR` with strict multi-tenant isolation (`tenant_id`).
+Identifies the target battery strictly within the caller's tenant via `passportId` **or** GS1 triple (`gtin`, `batchLot`, `serialNumber`).
+
+- Updates Annex XIII Point 4 dynamic performance (`51–58`), EV SOCE (`61`), BMS State of Health (`62–66`), battery status (`67`), and usage telemetry (`68–71`).
+- Automatically stamps `source = 'BMS_SYNC'` and enforces `access_tier = 'LEGITIMATE_INTEREST'` (never leaked on unauthenticated `PUBLIC` requests).
+- Records an immutable `BMS_TELEMETRY_INGESTED` entry in `audit_logs` and returns the recalculated 18 February 2027 Compliance Gap Report.
+
+**Request**
+```json
+{
+  "gtin": "04012345678901",
+  "batchLot": "BATCH2027A",
+  "serialNumber": "SN000142",
+  "remainingCapacityAh": 19.2,
+  "remainingPowerW": 705,
+  "remainingRoundTripEfficiencyPct": 93.5,
+  "selfDischargeRatePctPerMonth": 1.7,
+  "ohmicResistanceOhm": 0.051,
+  "batteryStatus": "original",
+  "chargeDischargeCycles": 84,
+  "operatingEnvironment": { "avgTempC": 21.4, "minRecordedC": 3.2, "maxRecordedC": 37.9 },
+  "stateOfCharge": { "currentSocPct": 82, "deepDischargeEvents": 0 }
+}
+```
+**Response `200 OK`**
+```json
+{
+  "passportId": "...",
+  "uniqueIdentifier": "urn:avizaa:dpp:04012345678901:BATCH2027A:SN000142",
+  "gs1Path": "/01/04012345678901/10/BATCH2027A/21/SN000142",
+  "source": "BMS_SYNC",
+  "accessTierEnforced": "LEGITIMATE_INTEREST",
+  "updatedPoints": [62, 63, 64, 65, 66, 67, 68, 70, 71],
+  "recordedAt": "2026-12-25T20:55:00.000Z",
+  "gapReport": { "readinessScorePercent": 100 }
+}
+```

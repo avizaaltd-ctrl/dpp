@@ -1520,3 +1520,17 @@ textarea {
   font-weight: 500;
   margin-bottom: 14px;
 }
+
+.code-block {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-hero-start);
+  color: hsl(162, 60%, 84%);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
