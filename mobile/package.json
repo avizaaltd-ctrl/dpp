@@ -1,0 +1,16 @@
+{
+  "name": "avizaa-dpp-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Avizaa DPP Mobile App Module (iOS & Android Native NFC + QR Code Scanner powered by @avizaa/dpp-core)",
+  "dependencies": {
+    "@avizaa/dpp-core": "file:../packages/dpp-core"
+  },
+  "peerDependencies": {
+    "expo-camera": ">=16.0.0",
+    "expo-secure-store": ">=14.0.0",
+    "react": ">=19.0.0",
+    "react-native": ">=0.76.0",
+    "react-native-nfc-manager": ">=3.15.0"
+  }
+}

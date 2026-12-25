@@ -1,0 +1,12 @@
+{
+  "name": "@avizaa/dpp-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform-agnostic EU Digital Battery Passport SDK (GS1 Digital Link, NFC NDEF, RBAC API Client, Scanner Interfaces) shared by Web and Mobile apps",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

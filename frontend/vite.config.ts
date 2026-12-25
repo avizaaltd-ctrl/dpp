@@ -1,10 +1,19 @@
+import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  resolve: {
+    alias: {
+      '@avizaa/dpp-core': path.resolve(__dirname, '../packages/dpp-core/src/index.ts'),
+    },
+  },
   server: {
     port: 5173,
+    fs: {
+      allow: [path.resolve(__dirname, '..')],
+    },
     proxy: {
       '/api': 'http://localhost:3000',
       '/01': {

@@ -4,6 +4,7 @@ import {
   type PublicPassportDirectoryItem,
 } from '../api/passportClient';
 import { BatterySchematic } from '../components/BatterySchematic';
+import { ScannerModal } from '../components/ScannerModal';
 
 interface DirectoryPageProps {
   onNavigate: (path: string) => void;
@@ -14,6 +15,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
+  const [showScanner, setShowScanner] = useState(false);
   const [gtin, setGtin] = useState('04012345678901');
   const [batch, setBatch] = useState('BATCH2027A');
   const [serial, setSerial] = useState('SN000142');
@@ -43,13 +45,23 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
     <main className="page-shell">
       <section className="hero-dark">
         <div className="hero-layout">
-          <div>
-            <p className="hero-eyebrow">Avizaa LTD · Regulation (EU) 2023/1542 · Guidance v5</p>
-            <h1 className="hero-title">EU Digital Battery Passport Resolver</h1>
-            <p className="hero-subtitle">
-              Inspect verified lifecycle, safety, and compliance records for EV, LMT, and Industrial (&gt; 2 kWh)
-              batteries via standard GS1 Digital Link identifiers.
-            </p>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <p className="hero-eyebrow">Avizaa LTD · Regulation (EU) 2023/1542 · Guidance v5</p>
+              <h1 className="hero-title">EU Digital Battery Passport Resolver</h1>
+              <p className="hero-subtitle">
+                Inspect verified lifecycle, safety, and compliance records for EV, LMT, and Industrial (&gt; 2 kWh)
+                batteries via standard GS1 Digital Link identifiers.
+              </p>
+            </div>
+            <button
+              id="btn-open-scanner"
+              type="button"
+              className="btn btn-ghost-dark"
+              onClick={() => setShowScanner(true)}
+            >
+              Scan QR / NFC Tag
+            </button>
           </div>
 
           <form className="resolver-form" onSubmit={handleLookup}>
@@ -171,6 +183,16 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           </div>
         )}
       </section>
+
+      {showScanner && (
+        <ScannerModal
+          onClose={() => setShowScanner(false)}
+          onResolvedPath={(path) => {
+            setShowScanner(false);
+            onNavigate(path);
+          }}
+        />
+      )}
     </main>
   );
 }
