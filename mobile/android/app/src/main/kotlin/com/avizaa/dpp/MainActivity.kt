@@ -1,4 +1,4 @@
-package com.avizaa.avizaa_dpp_mobile
+package com.avizaa.dpp
 
 import io.flutter.embedding.android.FlutterActivity
 

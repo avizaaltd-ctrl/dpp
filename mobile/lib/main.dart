@@ -12,11 +12,16 @@ import 'scanners/scanner_contracts.dart';
 /// `flutter run --dart-define=AVIZAA_API_URL=https://dpp.avizaa.com`
 const String _envApiBaseUrl = String.fromEnvironment('AVIZAA_API_URL');
 
-/// Automatically picks the right local backend URL for Simulator vs Emulator:
-/// - Android Emulator reaches host localhost at `10.0.2.2`
-/// - iOS Simulator & desktop reach host localhost at `localhost`
+/// Production live backend used automatically for Play Store & App Store release builds.
+const String kProductionApiBaseUrl = 'https://dpp.avizaa.com';
+
+/// Picks the right default backend URL:
+/// - Explicit `--dart-define=AVIZAA_API_URL=...` always wins
+/// - Release builds (Play Store / App Store / TestFlight) always default to `https://dpp.avizaa.com`
+/// - Debug builds default to local dev (`10.0.2.2:3000` on Android, `localhost:3000` on iOS/macOS)
 String resolveDefaultApiBaseUrl() {
   if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
+  if (kReleaseMode) return kProductionApiBaseUrl;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     return 'http://10.0.2.2:3000';
   }

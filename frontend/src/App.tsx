@@ -5,10 +5,12 @@ import { DirectoryPage } from './pages/DirectoryPage';
 import { ManufacturerPortalPage } from './pages/ManufacturerPortalPage';
 import { PassportPage } from './pages/PassportPage';
 import { PricingPage } from './pages/PricingPage';
+import { PrivacyPage } from './pages/PrivacyPage';
 
 const GS1_PATH_REGEX = /^\/01\/([^/]+)\/10\/([^/]+)\/21\/([^/]+)\/?$/;
 const PORTAL_PATH_REGEX = /^\/portal\/?$/;
 const PRICING_PATH_REGEX = /^\/pricing\/?$/;
+const PRIVACY_PATH_REGEX = /^\/privacy\/?$/;
 const SESSION_STORAGE_KEY = 'avizaa_dpp_session';
 
 function loadStoredSession(): AuthSession | null {
@@ -54,6 +56,7 @@ export function App() {
   const gs1Match = pathname.match(GS1_PATH_REGEX);
   const isPortal = PORTAL_PATH_REGEX.test(pathname);
   const isPricing = PRICING_PATH_REGEX.test(pathname);
+  const isPrivacy = PRIVACY_PATH_REGEX.test(pathname);
   const activeTier = session?.user.accessTier ?? 'PUBLIC';
   const tierChipClass =
     activeTier === 'AUTHORITIES'
@@ -93,7 +96,7 @@ export function App() {
             <nav className="topbar-nav" aria-label="Primary">
               <a
                 href="/"
-                className={`nav-link ${!isPortal && !isPricing && !gs1Match ? 'nav-link--active' : ''}`}
+                className={`nav-link ${!isPortal && !isPricing && !isPrivacy && !gs1Match ? 'nav-link--active' : ''}`}
                 onClick={(e) => {
                   e.preventDefault();
                   navigate('/');
@@ -163,6 +166,8 @@ export function App() {
           />
         ) : isPricing ? (
           <PricingPage onNavigate={navigate} />
+        ) : isPrivacy ? (
+          <PrivacyPage onNavigate={navigate} />
         ) : gs1Match ? (
           <PassportPage
             gtin={decodeURIComponent(gs1Match[1])}
@@ -183,6 +188,17 @@ export function App() {
             <strong>Avizaa LTD</strong>
             <span className="footer-sep">·</span>
             <span>EU Battery Passport Platform</span>
+            <span className="footer-sep">·</span>
+            <a
+              href="/privacy"
+              style={{ color: 'var(--text-on-dark-muted)' }}
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/privacy');
+              }}
+            >
+              Privacy &amp; Support
+            </a>
           </div>
 
           <div className="footer-meta">

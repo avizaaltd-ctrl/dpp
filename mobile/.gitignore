@@ -47,3 +47,13 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 *.apk
+*.aab
+*.ipa
+
+# Play Store & App Store signing secrets (NEVER commit)
+/android/key.properties
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+
