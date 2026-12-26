@@ -166,8 +166,8 @@ cmd_build_ios() {
   flutter test
 
   # Generate Flutter's ephemeral iOS configs & FlutterGeneratedPluginSwiftPackage
-  # before Xcode / xcodebuild inspects Runner.xcworkspace
-  flutter build ios --config-only --release --dart-define="AVIZAA_API_URL=$PROD_API_URL"
+  # (--no-codesign ensures this succeeds even before an Apple signing team is set in Xcode)
+  flutter build ios --config-only --release --no-codesign --dart-define="AVIZAA_API_URL=$PROD_API_URL"
 
   # Run pod install only if a Podfile exists
   if [[ -f ios/Podfile ]]; then
