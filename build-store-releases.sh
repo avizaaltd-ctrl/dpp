@@ -165,8 +165,11 @@ cmd_build_ios() {
   flutter analyze
   flutter test
 
-  # Run pod install only if a Podfile already exists; otherwise `flutter build ipa`
-  # automatically uses Swift Package Manager or generates Podfile on demand.
+  # Generate Flutter's ephemeral iOS configs & FlutterGeneratedPluginSwiftPackage
+  # before Xcode / xcodebuild inspects Runner.xcworkspace
+  flutter build ios --config-only --release --dart-define="AVIZAA_API_URL=$PROD_API_URL"
+
+  # Run pod install only if a Podfile exists
   if [[ -f ios/Podfile ]]; then
     if command -v pod >/dev/null 2>&1; then
       (cd ios && pod install)
