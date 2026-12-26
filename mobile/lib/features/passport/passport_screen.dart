@@ -1,19 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 import '../../core/api/dpp_api_client.dart';
 import '../../core/models/passport_models.dart';
+import '../../core/storage/offline_passport_cache.dart';
 import '../../core/theme/avizaa_theme.dart';
+import '../../scanners/scanner_contracts.dart';
+import 'widgets/bms_health_card.dart';
+import 'widgets/passport_qr_sheet.dart';
 
 class PassportScreen extends StatefulWidget {
   const PassportScreen({
     super.key,
     required this.apiClient,
+    required this.offlineCache,
+    required this.nfcService,
     required this.gs1Path,
+    required this.currentAccessTier,
     required this.onRequestLogin,
   });
 
   final DppApiClient apiClient;
+  final OfflinePassportCache offlineCache;
+  final NfcScannerService nfcService;
   final String gs1Path;
-  final VoidCallback onRequestLogin;
+  final AccessTier Function() currentAccessTier;
+  final Future<void> Function() onRequestLogin;
 
   @override
   State<PassportScreen> createState() => _PassportScreenState();
@@ -21,9 +31,12 @@ class PassportScreen extends StatefulWidget {
 
 class _PassportScreenState extends State<PassportScreen> {
   ResolvedPassport? _passport;
+  DateTime? _cachedAt;
+  bool _isOfflineSnapshot = false;
   String? _error;
   bool _loading = true;
   String _selectedSection = 'ALL';
+  String _searchQuery = '';
 
   @override
   void initState() {
@@ -38,12 +51,56 @@ class _PassportScreenState extends State<PassportScreen> {
     });
     try {
       final result = await widget.apiClient.resolveGs1Path(widget.gs1Path);
-      if (mounted) setState(() => _passport = result);
+      await widget.offlineCache.savePassport(result);
+      if (mounted) {
+        setState(() {
+          _passport = result;
+          _isOfflineSnapshot = false;
+          _cachedAt = DateTime.now().toUtc();
+        });
+      }
     } catch (err) {
-      if (mounted) setState(() => _error = err.toString());
+      final cached = await widget.offlineCache.loadPassport(
+        widget.gs1Path,
+        allowedTier: widget.currentAccessTier(),
+      );
+      if (!mounted) return;
+      if (cached != null) {
+        setState(() {
+          _passport = cached.passport;
+          _cachedAt = cached.cachedAt;
+          _isOfflineSnapshot = true;
+          _error = null;
+        });
+      } else {
+        setState(() => _error = err.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _handleSignInAndReload() async {
+    await widget.onRequestLogin();
+    if (mounted) {
+      await _loadPassport();
+    }
+  }
+
+  void _openQrSheet(ResolvedPassport passport) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AvizaaColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => PassportQrSheet(
+        passport: passport,
+        apiBaseUrl: widget.apiClient.baseUrl,
+        nfcService: widget.nfcService,
+      ),
+    );
   }
 
   void _openRepairChat(ResolvedPassport passport) {
@@ -74,20 +131,39 @@ class _PassportScreenState extends State<PassportScreen> {
         AccessTier.authorities => AvizaaColors.gold,
       };
 
+  String _formatTime(DateTime dt) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    return '$hh:$mm';
+  }
+
   @override
   Widget build(BuildContext context) {
     final passport = _passport;
     final sections = <String>{'ALL', ...(passport?.dataPoints.map((e) => e.section) ?? const [])};
+    final q = _searchQuery.trim().toLowerCase();
     final visiblePoints = passport == null
         ? const <PassportDataPoint>[]
-        : passport.dataPoints
-            .where((dp) => _selectedSection == 'ALL' || dp.section == _selectedSection)
-            .toList();
+        : passport.dataPoints.where((dp) {
+            if (_selectedSection != 'ALL' && dp.section != _selectedSection) return false;
+            if (q.isEmpty) return true;
+            return dp.label.toLowerCase().contains(q) ||
+                dp.fieldKey.toLowerCase().contains(q) ||
+                dp.displayValue.toLowerCase().contains(q) ||
+                '#${dp.dataPointNumber}'.contains(q);
+          }).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(passport?.modelName ?? 'EU Battery Passport'),
         actions: [
+          if (passport != null)
+            IconButton(
+              tooltip: 'QR Code & Share',
+              onPressed: () => _openQrSheet(passport),
+              icon: const Icon(Icons.qr_code_2_rounded),
+            ),
           IconButton(
             tooltip: 'Refresh',
             onPressed: _loadPassport,
@@ -120,169 +196,239 @@ class _PassportScreenState extends State<PassportScreen> {
                     ],
                   ),
                 )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
-                  children: [
-                    // Hero summary card
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AvizaaColors.petrolDark, AvizaaColors.petrolMid],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              _HeroPill(label: passport!.batteryCategory.replaceAll('_', ' ')),
-                              _HeroPill(label: '${passport.capacityKwh} kWh'),
-                              _HeroPill(label: passport.hasBms ? 'BMS Active' : 'No BMS'),
-                              _HeroPill(
-                                label: 'Tier: ${passport.accessTierGranted.label}',
-                                highlight: true,
-                              ),
-                            ],
+              : RefreshIndicator(
+                  onRefresh: _loadPassport,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 92),
+                    children: [
+                      if (_isOfflineSnapshot)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: AvizaaColors.goldSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AvizaaColors.gold.withValues(alpha: 0.35)),
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            passport.modelName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            passport.gs1DigitalLink,
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontFamily: 'monospace',
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (passport.restrictedNotice != null &&
-                        passport.accessTierGranted == AccessTier.publicTier) ...[
-                      const SizedBox(height: 12),
-                      Card(
-                        color: AvizaaColors.goldSoft,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
                           child: Row(
                             children: [
-                              const Icon(Icons.lock_outline, color: AvizaaColors.gold),
+                              const Icon(Icons.cloud_off_rounded, color: AvizaaColors.gold, size: 20),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Text(
-                                  passport.restrictedNotice!,
-                                  style: const TextStyle(fontSize: 12.5, color: AvizaaColors.textPrimary),
+                                  'Offline Snapshot${_cachedAt != null ? ' • Saved at ${_formatTime(_cachedAt!)}' : ''}',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: AvizaaColors.textPrimary,
+                                  ),
                                 ),
                               ),
                               TextButton(
-                                onPressed: () {
-                                  widget.onRequestLogin();
-                                },
-                                child: const Text('Sign In'),
+                                onPressed: _loadPassport,
+                                child: const Text('Sync'),
                               ),
                             ],
+                          ),
+                        ),
+                      // Hero summary card
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [AvizaaColors.petrolDark, AvizaaColors.petrolMid],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                _HeroPill(label: passport!.batteryCategory.replaceAll('_', ' ')),
+                                _HeroPill(label: '${passport.capacityKwh} kWh'),
+                                _HeroPill(label: passport.hasBms ? 'BMS Active' : 'No BMS'),
+                                _HeroPill(
+                                  label: 'Tier: ${passport.accessTierGranted.label}',
+                                  highlight: true,
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              passport.modelName,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              passport.gs1DigitalLink,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontFamily: 'monospace',
+                                fontSize: 12,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    side: const BorderSide(color: Colors.white38),
+                                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  ),
+                                  onPressed: () => _openQrSheet(passport),
+                                  icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                                  label: const Text('QR & Share'),
+                                ),
+                                const SizedBox(width: 8),
+                                const Icon(
+                                  Icons.offline_pin_rounded,
+                                  size: 16,
+                                  color: AvizaaColors.emeraldBright,
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  'Saved Offline',
+                                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Visual BMS State-of-Health radial gauge & telemetry KPI card
+                      BmsHealthCard(
+                        passport: passport,
+                        onRequestSignIn: _handleSignInAndReload,
+                      ),
+                      if (passport.restrictedNotice != null &&
+                          passport.accessTierGranted == AccessTier.publicTier) ...[
+                        const SizedBox(height: 12),
+                        Card(
+                          color: AvizaaColors.goldSoft,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.lock_outline, color: AvizaaColors.gold),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    passport.restrictedNotice!,
+                                    style: const TextStyle(fontSize: 12.5, color: AvizaaColors.textPrimary),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: _handleSignInAndReload,
+                                  child: const Text('Sign In'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      TextField(
+                        onChanged: (v) => setState(() => _searchQuery = v),
+                        decoration: const InputDecoration(
+                          hintText: 'Filter 72-point fields (e.g. cobalt, SoH, safety)…',
+                          prefixIcon: Icon(Icons.search_rounded, size: 20),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 38,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: sections.map((sec) {
+                            final active = sec == _selectedSection;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(sec == 'ALL' ? 'All (${passport.dataPoints.length})' : sec),
+                                selected: active,
+                                onSelected: (_) => setState(() => _selectedSection = sec),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...visiblePoints.map(
+                        (dp) => Card(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(
+                                      '#${dp.dataPointNumber.toString().padLeft(2, '0')}',
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                        color: AvizaaColors.textMuted,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        dp.label,
+                                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: _tierBg(dp.accessTier),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        dp.accessTier.label,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: _tierFg(dp.accessTier),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  dp.displayValue,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    color: AvizaaColors.textPrimary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                if (dp.documentUrl != null && dp.documentUrl!.isNotEmpty) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Doc: ${dp.documentUrl}',
+                                    style: const TextStyle(fontSize: 11.5, color: AvizaaColors.cobalt),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ],
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      height: 38,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: sections.map((sec) {
-                          final active = sec == _selectedSection;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(sec == 'ALL' ? 'All (${passport.dataPoints.length})' : sec),
-                              selected: active,
-                              onSelected: (_) => setState(() => _selectedSection = sec),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ...visiblePoints.map(
-                      (dp) => Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Text(
-                                    '#${dp.dataPointNumber.toString().padLeft(2, '0')}',
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                      color: AvizaaColors.textMuted,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      dp.label,
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(
-                                      color: _tierBg(dp.accessTier),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      dp.accessTier.label,
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: _tierFg(dp.accessTier),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                dp.displayValue,
-                                style: const TextStyle(
-                                  fontSize: 14.5,
-                                  color: AvizaaColors.textPrimary,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              if (dp.documentUrl != null && dp.documentUrl!.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Doc: ${dp.documentUrl}',
-                                  style: const TextStyle(fontSize: 11.5, color: AvizaaColors.cobalt),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
     );
   }

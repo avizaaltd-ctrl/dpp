@@ -102,6 +102,19 @@ class PassportSummary {
         batteryStatus: json['batteryStatus']?.toString() ?? 'original',
         gs1Path: json['gs1Path']?.toString() ?? '',
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'gtin': gtin,
+        'batchLot': batchLot,
+        'serialNumber': serialNumber,
+        'modelName': modelName,
+        'batteryCategory': batteryCategory,
+        'capacityKwh': capacityKwh,
+        'hasBms': hasBms,
+        'batteryStatus': batteryStatus,
+        'gs1Path': gs1Path,
+      };
 }
 
 class PassportDataPoint {
@@ -136,6 +149,16 @@ class PassportDataPoint {
     return base;
   }
 
+  /// Extracts a numeric measurement when value is num or numeric string (e.g. "94.5" or "94.5%").
+  double? get numericValue {
+    if (value is num) return (value as num).toDouble();
+    if (value is String) {
+      final cleaned = (value as String).replaceAll(RegExp(r'[^0-9.\-]'), '');
+      return double.tryParse(cleaned);
+    }
+    return null;
+  }
+
   factory PassportDataPoint.fromJson(Map<String, dynamic> json) => PassportDataPoint(
         dataPointNumber: (json['dataPointNumber'] as num?)?.toInt() ?? 0,
         fieldKey: json['fieldKey']?.toString() ?? '',
@@ -148,6 +171,19 @@ class PassportDataPoint {
         documentUrl: json['documentUrl']?.toString(),
         documentSha256: json['documentSha256']?.toString(),
       );
+
+  Map<String, dynamic> toJson() => {
+        'dataPointNumber': dataPointNumber,
+        'fieldKey': fieldKey,
+        'label': label,
+        'section': section,
+        'accessTier': accessTier.wireValue,
+        'isDormantFeb2027': isDormantFeb2027,
+        'value': value,
+        'unit': unit,
+        'documentUrl': documentUrl,
+        'documentSha256': documentSha256,
+      };
 }
 
 class ResolvedPassport {
@@ -198,6 +234,20 @@ class ResolvedPassport {
           .toList(),
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'passportId': passportId,
+        'passportUid': passportUid,
+        'gs1DigitalLink': gs1DigitalLink,
+        'batteryCategory': batteryCategory,
+        'modelName': modelName,
+        'capacityKwh': capacityKwh,
+        'hasBms': hasBms,
+        'batteryStatus': batteryStatus,
+        'accessTierGranted': accessTierGranted.wireValue,
+        'restrictedNotice': restrictedNotice,
+        'dataPoints': dataPoints.map((e) => e.toJson()).toList(),
+      };
 }
 
 class ChatResponsePayload {

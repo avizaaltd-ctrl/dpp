@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'core/api/dpp_api_client.dart';
+import 'core/storage/offline_passport_cache.dart';
 import 'core/storage/session_storage.dart';
 import 'core/theme/avizaa_theme.dart';
 import 'features/home/home_shell.dart';
@@ -25,6 +26,7 @@ String resolveDefaultApiBaseUrl() {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final storage = SecureSessionStorage();
+  final offlineCache = FileOfflinePassportCache();
   final apiClient = DppApiClient(
     baseUrl: resolveDefaultApiBaseUrl(),
     getToken: () async => (await storage.loadSession())?.token,
@@ -35,21 +37,24 @@ void main() {
     AvizaaDppApp(
       apiClient: apiClient,
       storage: storage,
+      offlineCache: offlineCache,
       nfcService: nfcService,
     ),
   );
 }
 
 class AvizaaDppApp extends StatelessWidget {
-  const AvizaaDppApp({
+  AvizaaDppApp({
     super.key,
     required this.apiClient,
     required this.storage,
     required this.nfcService,
-  });
+    OfflinePassportCache? offlineCache,
+  }) : offlineCache = offlineCache ?? InMemoryOfflinePassportCache();
 
   final DppApiClient apiClient;
   final SessionStorage storage;
+  final OfflinePassportCache offlineCache;
   final NfcScannerService nfcService;
 
   @override
@@ -61,6 +66,7 @@ class AvizaaDppApp extends StatelessWidget {
       home: HomeShell(
         apiClient: apiClient,
         storage: storage,
+        offlineCache: offlineCache,
         nfcService: nfcService,
       ),
     );
