@@ -84,9 +84,13 @@ export function App() {
                 navigate('/');
               }}
             >
-              <span className="brand-mark" aria-hidden="true">
-                AZ
-              </span>
+              <img
+                src="/favicon.png"
+                alt=""
+                aria-hidden="true"
+                className="brand-mark"
+                style={{ padding: 0, objectFit: 'cover' }}
+              />
               <span className="brand-text-group">
                 <span className="brand-name">Avizaa DPP</span>
                 <span className="brand-tagline">Battery Passport Platform</span>
