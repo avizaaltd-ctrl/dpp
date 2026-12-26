@@ -14,3 +14,9 @@
 # Keep NFC & AndroidX Security / Tink (used by flutter_secure_storage)
 -keep class com.google.crypto.tink.** { *; }
 -dontwarn com.google.crypto.tink.**
+
+# Flutter optional Play Store deferred components (not used by Avizaa DPP)
+-dontwarn com.google.android.play.core.splitcompat.**
+-dontwarn com.google.android.play.core.splitinstall.**
+-dontwarn com.google.android.play.core.tasks.**
+
