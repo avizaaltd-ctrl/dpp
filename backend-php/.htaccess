@@ -1,0 +1,9 @@
+# Strictly block direct HTTP access to backend-php/ (.env, src/, bin/, db/)
+# Defense-in-depth when deployed inside a parent web root such as /htdocs/avizaa/dpp/
+<IfModule mod_authz_core.c>
+  Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+  Order allow,deny
+  Deny from all
+</IfModule>

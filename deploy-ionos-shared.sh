@@ -26,7 +26,7 @@ TOOLS_NODE="$ROOT_DIR/.tools/node/bin"
 [[ -d "$TOOLS_NODE" ]] && export PATH="$TOOLS_NODE:$PATH"
 
 IONOS_HOST="${IONOS_HOST:-}"
-IONOS_DIR="${IONOS_DIR:-/homepages/38/d993195437/htdocs/dpp}"
+IONOS_DIR="${IONOS_DIR:-/kunden/homepages/38/d993195437/htdocs/avizaa/dpp}"
 IONOS_DOMAIN="${IONOS_DOMAIN:-}"
 IONOS_PORT="${IONOS_PORT:-22}"
 RUN_SEED=false
@@ -100,7 +100,7 @@ fi
 if [[ -z "$IONOS_HOST" ]]; then
   echo "Error: Provide your IONOS SSH login via --host user@host"
   echo "Example:"
-  echo "  ./deploy-ionos-shared.sh --host u115191352@accessXXXX.webspace-data.io --dir /homepages/38/d993195437/htdocs/dpp --domain https://dpp.avizaa.com"
+  echo "  ./deploy-ionos-shared.sh --host u115191352@accessXXXX.webspace-data.io --dir /kunden/homepages/38/d993195437/htdocs/avizaa/dpp --domain https://dpp.avizaa.com"
   exit 1
 fi
 
@@ -122,13 +122,15 @@ rsync -az -e "ssh -p $IONOS_PORT" \
   "$ROOT_DIR/backend-php/public/api.php" \
   "$IONOS_HOST:$IONOS_DIR/public/"
 
-# Upload PHP 8 backend source, seeder, env template, and MySQL schema OUTSIDE web root
+# Upload PHP 8 backend source, seeder, Deny-All .htaccess, env template, and MySQL schema
 rsync -az --delete -e "ssh -p $IONOS_PORT" \
   "$ROOT_DIR/backend-php/src/" "$IONOS_HOST:$IONOS_DIR/backend-php/src/"
 rsync -az --delete -e "ssh -p $IONOS_PORT" \
   "$ROOT_DIR/backend-php/bin/" "$IONOS_HOST:$IONOS_DIR/backend-php/bin/"
 rsync -az -e "ssh -p $IONOS_PORT" \
-  "$ROOT_DIR/backend-php/.env.example" "$IONOS_HOST:$IONOS_DIR/backend-php/"
+  "$ROOT_DIR/backend-php/.htaccess" \
+  "$ROOT_DIR/backend-php/.env.example" \
+  "$IONOS_HOST:$IONOS_DIR/backend-php/"
 rsync -az -e "ssh -p $IONOS_PORT" \
   "$ROOT_DIR/backend/db/schema.mysql.sql" \
   "$ROOT_DIR/backend/db/seed_catalog.sql" \
