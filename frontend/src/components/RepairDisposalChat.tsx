@@ -170,18 +170,18 @@ export function RepairDisposalChat({
           <circle cx="12" cy="11" r="1.1" fill="#9be7cf" />
           <circle cx="15" cy="11" r="1.1" fill="#9be7cf" />
         </svg>
-        <span>Repair &amp; Disposal AI</span>
+        <span>Battery Assistant</span>
       </button>
     );
   }
 
   return (
-    <aside className="chat-drawer" aria-label="Repair and Disposal AI Assistant">
+    <aside className="chat-drawer" aria-label="Battery AI Assistant">
       <div className="chat-drawer-header">
         <div>
-          <h2 className="chat-drawer-title">Repair &amp; Disposal AI</h2>
+          <h2 className="chat-drawer-title">Battery Assistant</h2>
           <p className="chat-drawer-sub">
-            Grounded strictly in {accessTier.replace('_', ' ')} passport fields
+            Safety, repair &amp; recycling guidance from verified passport data
           </p>
         </div>
         <button

@@ -47,11 +47,10 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         <div className="hero-layout">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
             <div>
-              <p className="hero-eyebrow">Avizaa LTD · Regulation (EU) 2023/1542 · Guidance v5</p>
-              <h1 className="hero-title">EU Digital Battery Passport Resolver</h1>
+              <p className="hero-eyebrow">Avizaa DPP · EU Battery Passport Platform</p>
+              <h1 className="hero-title">Digital Battery Passports</h1>
               <p className="hero-subtitle">
-                Inspect verified lifecycle, safety, and compliance records for EV, LMT, and Industrial (&gt; 2 kWh)
-                batteries via standard GS1 Digital Link identifiers.
+                Scan a QR code or enter a battery ID to inspect verified safety, lifecycle, and EU compliance records.
               </p>
             </div>
             <button
@@ -60,13 +59,13 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               className="btn btn-ghost-dark"
               onClick={() => setShowScanner(true)}
             >
-              Scan QR / NFC Tag
+              Scan QR / NFC
             </button>
           </div>
 
           <form className="resolver-form" onSubmit={handleLookup}>
             <div>
-              <label htmlFor="lookup-gtin">GTIN (AI 01)</label>
+              <label htmlFor="lookup-gtin">GTIN</label>
               <input
                 id="lookup-gtin"
                 className="resolver-input"
@@ -76,7 +75,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               />
             </div>
             <div>
-              <label htmlFor="lookup-batch">Batch / Lot (AI 10)</label>
+              <label htmlFor="lookup-batch">Batch / Lot</label>
               <input
                 id="lookup-batch"
                 className="resolver-input"
@@ -86,7 +85,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               />
             </div>
             <div>
-              <label htmlFor="lookup-serial">Serial Number (AI 21)</label>
+              <label htmlFor="lookup-serial">Serial Number</label>
               <input
                 id="lookup-serial"
                 className="resolver-input"
@@ -97,7 +96,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             </div>
             <div>
               <button id="btn-resolve-gs1" type="submit" className="btn btn-hero" style={{ width: '100%' }}>
-                Resolve Passport →
+                Find Passport →
               </button>
             </div>
           </form>
@@ -108,12 +107,12 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
 
       <section aria-labelledby="published-heading">
         <div className="directory-section-header">
-          <h2 id="published-heading">Published Battery Passports ({visiblePassports.length})</h2>
+          <h2 id="published-heading">Published Passports ({visiblePassports.length})</h2>
           <div className="filter-tabs" role="tablist" aria-label="Filter by battery category">
             {[
-              { id: 'ALL', label: 'All Categories' },
-              { id: 'LMT', label: 'LMT' },
-              { id: 'INDUSTRIAL_GT_2KWH', label: 'Industrial > 2 kWh' },
+              { id: 'ALL', label: 'All' },
+              { id: 'LMT', label: 'E-Bike & LMT' },
+              { id: 'INDUSTRIAL_GT_2KWH', label: 'Industrial' },
               { id: 'EV', label: 'EV' },
             ].map((tab) => (
               <button
@@ -131,10 +130,10 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         </div>
 
         {loading ? (
-          <p style={{ color: 'var(--text-secondary)' }}>Loading published passports…</p>
+          <p style={{ color: 'var(--text-secondary)' }}>Loading passports…</p>
         ) : visiblePassports.length === 0 ? (
           <p style={{ color: 'var(--text-secondary)' }}>
-            No published passports match this filter.
+            No passports found in this category.
           </p>
         ) : (
           <div className="directory-grid">
@@ -142,7 +141,13 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
               <article key={p.gs1Path} className="passport-card">
                 <div className="passport-card-head">
                   <div>
-                    <span className="badge badge--li">{p.batteryCategory.replace(/_/g, ' ')}</span>
+                    <span className="badge badge--li">
+                      {p.batteryCategory === 'INDUSTRIAL_GT_2KWH'
+                        ? 'Industrial'
+                        : p.batteryCategory === 'LMT'
+                          ? 'E-Bike & LMT'
+                          : p.batteryCategory}
+                    </span>
                     <h3>{p.modelName}</h3>
                   </div>
                   <BatterySchematic category={p.batteryCategory} tone="light" />
@@ -150,12 +155,12 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
 
                 <div className="passport-card-specs">
                   <span>
-                    <strong>{p.capacityKwh} kWh</strong> capacity
+                    <strong>{p.capacityKwh} kWh</strong>
                   </span>
                   <span>
-                    <strong>{p.hasBms ? 'BMS Active' : 'No BMS'}</strong>
+                    <strong>{p.hasBms ? 'Smart BMS' : 'Standard'}</strong>
                   </span>
-                  <span style={{ textTransform: 'capitalize' }}>Status: {p.batteryStatus}</span>
+                  <span style={{ textTransform: 'capitalize' }}>{p.batteryStatus}</span>
                 </div>
 
                 <div className="passport-card-path">{p.gs1Path}</div>
@@ -167,7 +172,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                     style={{ flex: 1 }}
                     onClick={() => onNavigate(p.gs1Path)}
                   >
-                    Inspect Passport →
+                    View Passport →
                   </button>
                   <a
                     href={`${p.gs1Path}/qr?format=svg`}
@@ -175,7 +180,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                     rel="noreferrer"
                     className="btn btn-secondary"
                   >
-                    QR SVG
+                    QR
                   </a>
                 </div>
               </article>
@@ -184,13 +189,13 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         )}
       </section>
 
-      <section className="commercial-cta-banner" aria-label="EU Battery Passport commercial onboarding">
+      <section className="commercial-cta-banner" aria-label="EU Battery Passport onboarding">
         <div>
-          <span className="badge badge--public">18 Feb 2027 EU Mandate</span>
-          <h3>Selling EV, LMT, or Industrial (&gt; 2 kWh) batteries into the EU?</h3>
+          <span className="badge badge--public">EU 2027 Compliance</span>
+          <h3>Launch compliant battery passports in 48 hours</h3>
           <p>
-            Launch compliant GS1 Digital Link passports, bulk QR label ZIPs, and live BMS tracking in 48 hours —
-            starting at £199/month.
+            Turn battery datasheets into live QR passports, factory label packs, and BMS health tracking — from
+            £199/mo.
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -200,14 +205,14 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             className="btn btn-primary"
             onClick={() => onNavigate('/pricing')}
           >
-            Get Free Feb 2027 Gap Audit →
+            Free Compliance Audit →
           </button>
           <button
             type="button"
             className="btn btn-secondary"
             onClick={() => onNavigate('/portal')}
           >
-            Manufacturer Portal
+            Open Portal
           </button>
         </div>
       </section>

@@ -197,11 +197,10 @@ export function BmsTelemetryPanel({
       <section className="portal-card">
         <div className="directory-section-header" style={{ marginTop: 0 }}>
           <div>
-            <h2>Live BMS Telemetry Ingestion (Points 61–71)</h2>
+            <h2>Live BMS Telemetry</h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              Push real-time Battery Management System State of Health (<code>62–66</code>) and usage telemetry (
-              <code>68–71</code>) to <code>POST /api/v1/bms/telemetry</code>. Automatically stamped{' '}
-              <code>BMS_SYNC</code> under <code>LEGITIMATE_INTEREST</code> (never exposed publicly).
+              Push real-time battery health, cycle counts, and temperature readings to keep passports continuously up
+              to date. Restricted to authorized technicians.
             </p>
           </div>
           <button
@@ -211,7 +210,7 @@ export function BmsTelemetryPanel({
             onClick={loadRealisticSnapshot}
             disabled={!targetPassport}
           >
-            Load Realistic BMS Snapshot
+            Load Sample Data
           </button>
         </div>
 

@@ -174,13 +174,11 @@ export function PassportPage({
       <article className="hero-dark">
         <div className="hero-layout hero-layout--passport">
           <div>
-            <p className="hero-eyebrow">
-              Regulation (EU) 2023/1542 · Verified Digital Battery Passport
-            </p>
+            <p className="hero-eyebrow">Verified EU Battery Passport</p>
             <h1 className="hero-title">{passport.modelName}</h1>
             <p className="hero-subtitle">
-              {formatShort(manufacturerField, 'Registered Manufacturer')} · Model {passport.modelCode}
-              {passport.hasBms ? ' · BMS Equipped' : ''}
+              {formatShort(manufacturerField, 'Verified Manufacturer')} · Model {passport.modelCode}
+              {passport.hasBms ? ' · Smart BMS' : ''}
             </p>
           </div>
 
@@ -194,23 +192,29 @@ export function PassportPage({
               className="btn btn-hero"
               onClick={() => setShowQrModal(true)}
             >
-              Export QR Code
+              QR Code
             </button>
           </div>
         </div>
 
         <div className="gs1-bar-dark">
           <span className="gs1-uri-dark">{gs1DigitalLink}</span>
-          <span className="tier-chip tier-chip--public">GS1 Digital Link</span>
+          <span className="tier-chip tier-chip--public">GS1 Verified</span>
         </div>
 
         <div className="hero-kpi-strip">
           <div>
             <span className="hero-kpi-label">Category</span>
-            <span className="hero-kpi-value">{passport.batteryCategory.replace(/_/g, ' ')}</span>
+            <span className="hero-kpi-value">
+              {passport.batteryCategory === 'INDUSTRIAL_GT_2KWH'
+                ? 'Industrial'
+                : passport.batteryCategory === 'LMT'
+                  ? 'E-Bike & LMT'
+                  : passport.batteryCategory}
+            </span>
           </div>
           <div>
-            <span className="hero-kpi-label">Energy Capacity</span>
+            <span className="hero-kpi-label">Capacity</span>
             <span className="hero-kpi-value">{passport.capacityKwh} kWh</span>
           </div>
           <div>
@@ -218,7 +222,7 @@ export function PassportPage({
             <span className="hero-kpi-value">{formatShort(chemistryField, '—')}</span>
           </div>
           <div>
-            <span className="hero-kpi-label">Lifecycle Status</span>
+            <span className="hero-kpi-label">Status</span>
             <span className="hero-kpi-value" style={{ textTransform: 'capitalize' }}>
               {passport.batteryStatus}
             </span>
@@ -229,21 +233,21 @@ export function PassportPage({
       <section className="safety-banner" aria-labelledby="safety-banner-heading">
         <div className="safety-header">
           <h2 id="safety-banner-heading" className="safety-banner-title">
-            Immediate Safety &amp; End-of-Life Disposal Summary
+            Safety &amp; Disposal
           </h2>
-          <span className="badge badge--public">Public · Always Accessible</span>
+          <span className="badge badge--public">Public</span>
         </div>
         <dl className="safety-grid">
           <div className="safety-item">
-            <dt>Usable Extinguishing Agent (Point 14)</dt>
+            <dt>Fire Extinguishing Agent</dt>
             <dd>{formatShort(extinguishingField)}</dd>
           </div>
           <div className="safety-item">
-            <dt>Hazardous Substances (Point 13)</dt>
+            <dt>Hazardous Substances</dt>
             <dd>{formatShort(hazardousField)}</dd>
           </div>
           <div className="safety-item" style={{ gridColumn: '1 / -1' }}>
-            <dt>Waste Battery Prevention &amp; Collection (Point 44 · Art. 74)</dt>
+            <dt>Recycling &amp; End-of-Life Disposal</dt>
             <dd>{formatShort(wasteField)}</dd>
           </div>
         </dl>
@@ -253,16 +257,18 @@ export function PassportPage({
         <section className="soh-panel" aria-labelledby="soh-panel-heading">
           <div className="safety-header" style={{ marginBottom: 4 }}>
             <h2 id="soh-panel-heading" className="safety-banner-title">
-              BMS State of Health Telemetry (Points 62–66)
+              Battery Health &amp; BMS Telemetry
             </h2>
-            <span className="badge badge--li">Authorized · {accessTierGranted.replace('_', ' ')}</span>
+            <span className="badge badge--li">
+              {accessTierGranted === 'AUTHORITIES' ? 'Inspector Access' : 'Technician Access'}
+            </span>
           </div>
 
           <div className="soh-grid">
             {remCapAh !== null && (
               <div className="soh-metric">
                 <div className="soh-metric-top">
-                  <span className="soh-metric-label">Remaining Capacity (Pt 62)</span>
+                  <span className="soh-metric-label">Remaining Capacity</span>
                   <span className="soh-metric-val">
                     {remCapAh} Ah{remCapPct !== null ? ` (${remCapPct}%)` : ''}
                   </span>
@@ -276,7 +282,7 @@ export function PassportPage({
             {remEffPct !== null && (
               <div className="soh-metric">
                 <div className="soh-metric-top">
-                  <span className="soh-metric-label">Round-Trip Efficiency (Pt 64)</span>
+                  <span className="soh-metric-label">Round-Trip Efficiency</span>
                   <span className="soh-metric-val">{remEffPct}%</span>
                 </div>
                 <div className="soh-bar-track">
@@ -288,7 +294,7 @@ export function PassportPage({
             {capFadePct !== null && (
               <div className="soh-metric">
                 <div className="soh-metric-top">
-                  <span className="soh-metric-label">Health Retention (100% − Fade)</span>
+                  <span className="soh-metric-label">Health Retention</span>
                   <span className="soh-metric-val">{(100 - capFadePct).toFixed(1)}%</span>
                 </div>
                 <div className="soh-bar-track">
@@ -300,7 +306,7 @@ export function PassportPage({
             {cyclesUsed !== null && expectedCycles !== null && (
               <div className="soh-metric">
                 <div className="soh-metric-top">
-                  <span className="soh-metric-label">Charge Cycles Used (Pt 68)</span>
+                  <span className="soh-metric-label">Charge Cycles</span>
                   <span className="soh-metric-val">
                     {cyclesUsed} / {expectedCycles}
                   </span>
@@ -326,7 +332,7 @@ export function PassportPage({
             className={`filter-tab ${activeFilter === 'ALL' ? 'filter-tab--active' : ''}`}
             onClick={() => setActiveFilter('ALL')}
           >
-            All Fields ({filteredFields.length})
+            All ({filteredFields.length})
           </button>
           <button
             type="button"
@@ -335,7 +341,7 @@ export function PassportPage({
             className={`filter-tab ${activeFilter === 'PUBLIC' ? 'filter-tab--active' : ''}`}
             onClick={() => setActiveFilter('PUBLIC')}
           >
-            Public Annex XIII
+            Public
           </button>
           {accessTierGranted !== 'PUBLIC' && (
             <button
@@ -345,7 +351,7 @@ export function PassportPage({
               className={`filter-tab ${activeFilter === 'REPAIR_SOH' ? 'filter-tab--active' : ''}`}
               onClick={() => setActiveFilter('REPAIR_SOH')}
             >
-              Repair &amp; BMS SoH
+              Service &amp; Health
             </button>
           )}
           {accessTierGranted === 'AUTHORITIES' && (
@@ -356,19 +362,19 @@ export function PassportPage({
               className={`filter-tab ${activeFilter === 'AUTHORITIES' ? 'filter-tab--active' : ''}`}
               onClick={() => setActiveFilter('AUTHORITIES')}
             >
-              Authorities (Pt 50)
+              Compliance
             </button>
           )}
         </div>
 
         <label htmlFor="passport-field-search" className="sr-only">
-          Search passport fields
+          Search specifications
         </label>
         <input
           id="passport-field-search"
           type="search"
           className="search-input"
-          placeholder="Filter by point # or keyword…"
+          placeholder="Search specifications…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
         />
@@ -379,8 +385,8 @@ export function PassportPage({
           <>
             <FieldSectionCard
               id="identification"
-              title="General Identification & Public Composition"
-              subtitle="Annex XIII Point 1 (Points 1–15)"
+              title="Identity & Composition"
+              subtitle="Manufacturer, materials & safety"
               tierBadge="PUBLIC"
               fields={identificationFields}
               defaultOpen
@@ -388,8 +394,8 @@ export function PassportPage({
 
             <FieldSectionCard
               id="performance"
-              title="Performance, Voltages & Durability"
-              subtitle="Annex XIII Point 1 (Points 24–40)"
+              title="Performance & Durability"
+              subtitle="Capacity, voltages & cycle life"
               tierBadge="PUBLIC"
               fields={performanceFields}
               defaultOpen={Boolean(searchQuery)}
@@ -397,8 +403,8 @@ export function PassportPage({
 
             <FieldSectionCard
               id="compliance"
-              title="Markings, EU Declaration of Conformity & Waste Info"
-              subtitle="Annex XIII Point 1 (Points 41–44)"
+              title="Certifications & Recycling"
+              subtitle="Markings, EU conformity & end-of-life"
               tierBadge="PUBLIC"
               fields={complianceFields}
               defaultOpen={Boolean(searchQuery)}
@@ -410,8 +416,8 @@ export function PassportPage({
           <>
             <FieldSectionCard
               id="repair-dismantling"
-              title="Detailed Composition, Spares, Dismantling & Safety"
-              subtitle="Annex XIII Point 2 (Points 46–49)"
+              title="Repair, Spares & Dismantling"
+              subtitle="Authorized technician & recycler records"
               tierBadge="LEGITIMATE_INTEREST"
               fields={repairDismantlingFields}
               defaultOpen
@@ -419,8 +425,8 @@ export function PassportPage({
 
             <FieldSectionCard
               id="dynamic-soh"
-              title="Individual Battery State of Health (BMS 62–66) & Telemetry"
-              subtitle="Annex XIII Point 4 (Points 51–71)"
+              title="Battery Health & Usage Telemetry"
+              subtitle="Live BMS State of Health & lifecycle metrics"
               tierBadge="LEGITIMATE_INTEREST"
               fields={dynamicSohFields}
               defaultOpen
@@ -431,8 +437,8 @@ export function PassportPage({
         {showAuthoritySections && (
           <FieldSectionCard
             id="authorities"
-            title="Compliance Test Reports & Conformity Evidence"
-            subtitle="Annex XIII Point 3 (Point 50)"
+            title="Compliance Test Reports"
+            subtitle="Notified body & market surveillance evidence"
             tierBadge="AUTHORITIES"
             fields={authorityFields}
             defaultOpen
@@ -442,8 +448,8 @@ export function PassportPage({
         {showPublicSections && (
           <FieldSectionCard
             id="voluntary"
-            title="Voluntary Manufacturer Information"
-            subtitle="Guidance v5 Data Point 72"
+            title="Additional Manufacturer Info"
+            subtitle="Optional manufacturer disclosures"
             tierBadge="PUBLIC"
             fields={voluntaryFields}
             defaultOpen={Boolean(searchQuery)}
@@ -452,13 +458,13 @@ export function PassportPage({
       </div>
 
       {accessTierGranted !== 'AUTHORITIES' && (
-        <section className="restricted-notice" aria-label="Restricted access tiers notice">
+        <section className="restricted-notice" aria-label="Restricted access notice">
           <div>
-            <h2>Restricted Regulatory Tiers (Article 77(2))</h2>
+            <h2>Need Service or Inspection Data?</h2>
             <p>
               {accessTierGranted === 'PUBLIC'
-                ? 'Dismantling manuals, spare part numbers, BMS State of Health (Points 62–66), and compliance test reports (Point 50) are strictly hidden from unauthenticated views. Accredited repairers, recyclers, and authorities can sign in to unlock authorized tiers.'
-                : 'You are viewing Legitimate Interest data. Accredited Market Surveillance Authorities and Notified Bodies may sign in to inspect compliance test reports (Point 50).'}
+                ? 'Dismantling guides, spare parts, live BMS health metrics, and lab test reports are restricted to accredited technicians and inspectors.'
+                : 'You have technician access. Market surveillance inspectors can sign in to view lab compliance test reports.'}
             </p>
           </div>
           <button
@@ -467,14 +473,14 @@ export function PassportPage({
             className="btn btn-primary"
             onClick={onOpenLogin}
           >
-            Sign In for Restricted Tiers
+            Sign In to Unlock
           </button>
         </section>
       )}
 
       <div className="passport-uid-strip">
-        <span>Passport UID: <code>{passport.uniqueIdentifier}</code></span>
-        <span>GS1 Verified · Regulation (EU) 2023/1542</span>
+        <span>Passport ID: <code>{passport.uniqueIdentifier}</code></span>
+        <span>GS1 Verified · EU 2023/1542</span>
       </div>
 
       {showQrModal && (

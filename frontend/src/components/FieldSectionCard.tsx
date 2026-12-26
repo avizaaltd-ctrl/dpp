@@ -33,6 +33,12 @@ function tierBadgeClass(tier: AccessTier): string {
   return 'badge badge--public';
 }
 
+function tierBadgeLabel(tier: AccessTier): string {
+  if (tier === 'AUTHORITIES') return 'Authorities';
+  if (tier === 'LEGITIMATE_INTEREST') return 'Service & Repair';
+  return 'Public';
+}
+
 export function FieldSectionCard({
   id,
   title,
@@ -59,9 +65,9 @@ export function FieldSectionCard({
             {title}
           </h2>
           <div className="section-meta">
-            <span className={tierBadgeClass(tierBadge)}>{tierBadge.replace('_', ' ')}</span>
+            <span className={tierBadgeClass(tierBadge)}>{tierBadgeLabel(tierBadge)}</span>
             <span>{subtitle}</span>
-            <span>· {fields.length} fields</span>
+            <span>· {fields.length} items</span>
           </div>
         </div>
         <span className={`section-chevron ${open ? 'section-chevron--open' : ''}`} aria-hidden="true">
@@ -75,7 +81,7 @@ export function FieldSectionCard({
             <div key={`${field.pointNumber}-${field.fieldKey}`} className="field-row">
               <div className="field-label-col">
                 <span className="field-point-tag">
-                  Point {field.pointNumber} · {field.annexReference}
+                  #{field.pointNumber} · {field.annexReference}
                 </span>
                 <span className="field-label">{field.label}</span>
               </div>
@@ -84,13 +90,13 @@ export function FieldSectionCard({
                 {field.documentUrl && (
                   <div style={{ marginTop: 4 }}>
                     <a href={field.documentUrl} target="_blank" rel="noreferrer">
-                      View Regulatory Document ↗
+                      Open Document ↗
                     </a>
                   </div>
                 )}
                 {field.integritySha256 && (
                   <div className="doc-hash" title={field.integritySha256}>
-                    SHA-256: {field.integritySha256.slice(0, 16)}…{field.integritySha256.slice(-8)}
+                    Verified SHA-256: {field.integritySha256.slice(0, 12)}…{field.integritySha256.slice(-6)}
                   </div>
                 )}
               </div>

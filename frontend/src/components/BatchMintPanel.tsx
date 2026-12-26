@@ -161,18 +161,17 @@ export function BatchMintPanel({
       <form className="portal-card" onSubmit={handleSubmitMint}>
         <div className="directory-section-header" style={{ marginTop: 0 }}>
           <div>
-            <h2>Bulk Factory Batch Minting (Up to 500 Serials / Run)</h2>
+            <h2>Factory Batch Minting</h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-              Clone an existing compliant battery model across an entire factory production lot. Every minted unit
-              receives its own GS1 Digital Link URI, 72-point EU data points, and print-ready vector QR label.
+              Clone a battery model across up to 500 serial numbers in one run and generate print-ready QR labels.
             </p>
           </div>
-          <span className="badge badge--public">Factory Ready</span>
+          <span className="badge badge--public">Up to 500 / Run</span>
         </div>
 
         <div className="portal-form-grid" style={{ marginTop: 14 }}>
           <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label htmlFor="batch-template-select">1. Select Master Template Passport to Clone</label>
+            <label htmlFor="batch-template-select">Master Battery Model to Clone</label>
             <select
               id="batch-template-select"
               className="form-input"

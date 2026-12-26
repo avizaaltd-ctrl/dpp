@@ -61,6 +61,12 @@ export function App() {
       : activeTier === 'LEGITIMATE_INTEREST'
         ? 'tier-chip tier-chip--legitimate'
         : 'tier-chip tier-chip--public';
+  const tierDisplayLabel =
+    activeTier === 'AUTHORITIES'
+      ? 'Inspector'
+      : activeTier === 'LEGITIMATE_INTEREST'
+        ? 'Technician'
+        : 'Public';
 
   return (
     <div className="app-shell">
@@ -80,7 +86,7 @@ export function App() {
               </span>
               <span className="brand-text-group">
                 <span className="brand-name">Avizaa DPP</span>
-                <span className="brand-tagline">Avizaa LTD · EU Battery Passport</span>
+                <span className="brand-tagline">Battery Passport Platform</span>
               </span>
             </a>
 
@@ -93,7 +99,7 @@ export function App() {
                   navigate('/');
                 }}
               >
-                Public Resolver
+                Passports
               </a>
               <a
                 id="nav-manufacturer-portal"
@@ -104,7 +110,7 @@ export function App() {
                   navigate('/portal');
                 }}
               >
-                Manufacturer Portal
+                Portal
               </a>
               <a
                 id="nav-pricing"
@@ -115,14 +121,14 @@ export function App() {
                   navigate('/pricing');
                 }}
               >
-                Pricing &amp; Free Audit
+                Pricing
               </a>
             </nav>
           </div>
 
           <div className="topbar-actions">
-            <span className={tierChipClass} title="Active EU Article 77(2) Access Tier">
-              Tier: {activeTier.replace('_', ' ')}
+            <span className={tierChipClass} title={`Access Level: ${activeTier.replace('_', ' ')}`}>
+              {tierDisplayLabel}
             </span>
 
             {session ? (
@@ -141,7 +147,7 @@ export function App() {
                 className="btn btn-ghost-dark"
                 onClick={() => setShowLogin(true)}
               >
-                Authorized Sign-In
+                Sign In
               </button>
             )}
           </div>
@@ -170,20 +176,18 @@ export function App() {
         )}
       </div>
 
-      <footer className="app-footer" aria-label="Avizaa DPP Brand and Regulatory Footer">
+      <footer className="app-footer" aria-label="Avizaa DPP Footer">
         <div className="app-footer-inner">
           <div className="footer-brand">
             <span className="footer-brand-dot" aria-hidden="true" />
             <strong>Avizaa LTD</strong>
             <span className="footer-sep">·</span>
-            <span>Avizaa DPP</span>
-            <span className="footer-hide-sm footer-sep">·</span>
-            <span className="footer-hide-sm">Regulation (EU) 2023/1542 (Guidance v5)</span>
+            <span>EU Battery Passport Platform</span>
           </div>
 
           <div className="footer-meta">
-            <span className="footer-hide-md">GS1 Digital Link · 71+1 Data Points · Art. 77(2) RBAC</span>
-            <span className="footer-deadline-pill">Deadline: 18 Feb 2027</span>
+            <span className="footer-hide-md">EU 2023/1542 Ready · GS1 Digital Link</span>
+            <span className="footer-deadline-pill">EU Mandate: 18 Feb 2027</span>
           </div>
         </div>
       </footer>

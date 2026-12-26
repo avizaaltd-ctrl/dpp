@@ -211,24 +211,24 @@ export function ManufacturerPortalPage({
     return (
       <main className="page-shell">
         <section className="hero-dark">
-          <p className="hero-eyebrow">Avizaa DPP · Multi-Tenant Operator Workspace</p>
-          <h1 className="hero-title">Manufacturer Compliance Portal</h1>
+          <p className="hero-eyebrow">Avizaa DPP · Manufacturer Workspace</p>
+          <h1 className="hero-title">Manufacturer Portal</h1>
           <p className="hero-subtitle" style={{ marginBottom: 20 }}>
-            Upload battery PDF datasheets to extract 72-point EU Battery Passport data via Gemini, run interactive 18
-            February 2027 Compliance Gap Reports, and publish GS1 Digital Link passports scoped strictly to your tenant.
+            Import battery PDF datasheets with AI, run EU compliance readiness checks, mint factory QR batches, and
+            publish verified passports.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <button id="btn-portal-signin" type="button" className="btn btn-hero" onClick={onOpenLogin}>
-              Sign In as Manufacturer Admin →
+              Sign In to Portal →
             </button>
             <button type="button" className="btn btn-ghost-dark" onClick={() => onNavigate('/')}>
-              ← Back to Public Resolver
+              ← Back to Passports
             </button>
           </div>
           {session && (
             <p style={{ marginTop: 14, fontSize: '0.82rem', color: 'hsl(42, 90%, 78%)' }}>
-              Signed in as <strong>{session.user.role}</strong> ({session.user.email}). Switch to a{' '}
-              <code>TENANT_ADMIN</code> account (e.g. <code>admin@avizaa.com</code>) to manage manufacturer passports.
+              Signed in as <strong>{session.user.role}</strong> ({session.user.email}). Switch to a manufacturer admin
+              account (e.g. <code>admin@avizaa.com</code>) to manage passports.
             </p>
           )}
         </section>
@@ -433,19 +433,17 @@ export function ManufacturerPortalPage({
       <section className="hero-dark">
         <div className="hero-layout hero-layout--passport">
           <div>
-            <p className="hero-eyebrow">
-              Manufacturer Compliance Portal · Tenant: {session.user.organizationName}
-            </p>
-            <h1 className="hero-title">EU Battery Passport Operations</h1>
+            <p className="hero-eyebrow">{session.user.organizationName} · Workspace</p>
+            <h1 className="hero-title">Manufacturer Portal</h1>
             <p className="hero-subtitle">
-              Author 72-point battery passports, extract specifications from PDF datasheets via external LLM, and close
-              18 February 2027 compliance gaps.
+              Manage battery passports, import PDF datasheets with AI, mint factory QR batches, and track EU 2027
+              compliance.
             </p>
           </div>
           <div className="hero-actions-col">
-            <span className="tier-chip tier-chip--legitimate">Deadline: 18 Feb 2027</span>
+            <span className="tier-chip tier-chip--legitimate">EU Mandate: 18 Feb 2027</span>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)' }}>
-              {passports.length} tenant passport{passports.length === 1 ? '' : 's'}
+              {passports.length} active passport{passports.length === 1 ? '' : 's'}
             </span>
           </div>
         </div>
@@ -459,7 +457,7 @@ export function ManufacturerPortalPage({
             className={`portal-tab ${activeTab === 'PASSPORTS' ? 'portal-tab--active' : ''}`}
             onClick={() => setActiveTab('PASSPORTS')}
           >
-            1. Passports &amp; Gap Reports ({passports.length})
+            Passports ({passports.length})
           </button>
           <button
             id="tab-portal-extract"
@@ -469,7 +467,7 @@ export function ManufacturerPortalPage({
             className={`portal-tab ${activeTab === 'EXTRACT' ? 'portal-tab--active' : ''}`}
             onClick={() => setActiveTab('EXTRACT')}
           >
-            2. PDF Datasheet Extractor (AI)
+            AI PDF Import
           </button>
           <button
             id="tab-portal-publish"
@@ -479,7 +477,7 @@ export function ManufacturerPortalPage({
             className={`portal-tab ${activeTab === 'PUBLISH' ? 'portal-tab--active' : ''}`}
             onClick={() => setActiveTab('PUBLISH')}
           >
-            3. Create &amp; Publish Passport
+            New Passport
           </button>
           <button
             id="tab-portal-bms"
@@ -489,7 +487,7 @@ export function ManufacturerPortalPage({
             className={`portal-tab ${activeTab === 'BMS' ? 'portal-tab--active' : ''}`}
             onClick={() => setActiveTab('BMS')}
           >
-            4. Live BMS Telemetry
+            Live BMS
           </button>
           <button
             id="tab-portal-batch"
@@ -499,7 +497,7 @@ export function ManufacturerPortalPage({
             className={`portal-tab ${activeTab === 'BATCH' ? 'portal-tab--active' : ''}`}
             onClick={() => setActiveTab('BATCH')}
           >
-            5. Batch Mint &amp; QR ZIP
+            Batch Mint &amp; QR
           </button>
           {isTenantAdmin && (
             <button
@@ -510,7 +508,7 @@ export function ManufacturerPortalPage({
               className={`portal-tab ${activeTab === 'LEADS' ? 'portal-tab--active' : ''}`}
               onClick={() => setActiveTab('LEADS')}
             >
-              6. Audit Leads{leads.length > 0 ? ` (${leads.length})` : ''}
+              Audit Leads{leads.length > 0 ? ` (${leads.length})` : ''}
             </button>
           )}
         </div>
@@ -524,7 +522,7 @@ export function ManufacturerPortalPage({
         <div className="portal-stack">
           <section className="portal-card">
             <div className="directory-section-header" style={{ marginTop: 0 }}>
-              <h2>Tenant Battery Passports (Scoped to {session.user.organizationName})</h2>
+              <h2>Your Battery Passports</h2>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -535,10 +533,10 @@ export function ManufacturerPortalPage({
             </div>
 
             {loadingPassports ? (
-              <p style={{ color: 'var(--text-secondary)' }}>Loading tenant passports…</p>
+              <p style={{ color: 'var(--text-secondary)' }}>Loading passports…</p>
             ) : passports.length === 0 ? (
               <p style={{ color: 'var(--text-secondary)' }}>
-                No passports created yet. Use the PDF Extractor or Create Passport tab to publish your first battery.
+                No passports yet. Import a PDF datasheet or create your first battery passport.
               </p>
             ) : (
               <div className="directory-grid">
@@ -553,7 +551,13 @@ export function ManufacturerPortalPage({
                       <div className="passport-card-head">
                         <div>
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                            <span className="badge badge--li">{p.batteryCategory.replace(/_/g, ' ')}</span>
+                            <span className="badge badge--li">
+                              {p.batteryCategory === 'INDUSTRIAL_GT_2KWH'
+                                ? 'Industrial'
+                                : p.batteryCategory === 'LMT'
+                                  ? 'E-Bike & LMT'
+                                  : p.batteryCategory}
+                            </span>
                             <span className={p.isPublished ? 'badge badge--public' : 'badge badge--auth'}>
                               {p.isPublished ? 'Published' : 'Draft'}
                             </span>
@@ -567,8 +571,8 @@ export function ManufacturerPortalPage({
                         <span>
                           <strong>{p.capacityKwh} kWh</strong>
                         </span>
-                        <span>{p.hasBms ? 'BMS Active (62–66)' : 'No BMS'}</span>
-                        <span style={{ textTransform: 'capitalize' }}>Status: {p.batteryStatus}</span>
+                        <span>{p.hasBms ? 'Smart BMS' : 'Standard'}</span>
+                        <span style={{ textTransform: 'capitalize' }}>{p.batteryStatus}</span>
                       </div>
 
                       <div className="passport-card-path">{gs1Path}</div>
@@ -579,14 +583,14 @@ export function ManufacturerPortalPage({
                           className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
                           onClick={() => setSelectedPassportId(p.id)}
                         >
-                          {isSelected ? 'Viewing Gap Report' : 'Inspect Gap Report'}
+                          {isSelected ? 'Viewing Audit' : 'Readiness Audit'}
                         </button>
                         <button
                           type="button"
                           className="btn btn-secondary"
                           onClick={() => onNavigate(gs1Path)}
                         >
-                          Public View ↗
+                          View ↗
                         </button>
                         <a
                           href={`${gs1Path}/qr?format=svg`}
@@ -607,12 +611,12 @@ export function ManufacturerPortalPage({
           {selectedPassport && (
             <section>
               {loadingGap ? (
-                <div className="portal-card">Calculating 18 Feb 2027 Compliance Gap Report…</div>
+                <div className="portal-card">Calculating EU readiness score…</div>
               ) : (
                 activeGapReport && (
                   <ComplianceGapDashboard
                     report={activeGapReport}
-                    title={`Feb 2027 Readiness — ${selectedPassport.modelName}`}
+                    title={`Compliance Readiness — ${selectedPassport.modelName}`}
                     saving={savingGapFixes}
                     onSaveQuickFill={handleSaveGapQuickFill}
                     onExport={(format) =>
@@ -637,10 +641,10 @@ export function ManufacturerPortalPage({
           <section className="portal-card">
             <div className="directory-section-header" style={{ marginTop: 0 }}>
               <div>
-                <h2>External LLM PDF-to-JSON Datasheet Extractor</h2>
+                <h2>AI Datasheet Import</h2>
                 <p style={{ margin: '4px 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                  Extracts text in Node.js (zero local ML models on IONOS) and maps attributes to all 72 EU Battery
-                  Passport data points via your configured external LLM (`LLM_API_KEY`, `LLM_MODEL`).
+                  Upload a battery PDF datasheet or paste specifications to automatically map EU Battery Passport
+                  fields and flag missing data.
                 </p>
               </div>
               <button
