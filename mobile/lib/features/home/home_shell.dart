@@ -345,7 +345,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Point to your IONOS production URL (e.g. https://dpp.avizaa.com) or your Mac Mini LAN IP (e.g. http://192.168.1.50:3001) when testing on a real phone.',
+                  'Point to your IONOS production URL (e.g. https://dpp.avizaa.com) or your Mac Mini LAN IP (e.g. http://192.168.1.50:3000) when testing on a real phone.',
                   style: TextStyle(fontSize: 12.5, color: AvizaaColors.textSecondary),
                 ),
                 const SizedBox(height: 12),

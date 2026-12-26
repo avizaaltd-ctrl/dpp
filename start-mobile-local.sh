@@ -178,6 +178,26 @@ case "${1:-}" in
   --pair-wireless)
     pair_wireless_android
     ;;
+  --push-apk)
+    if ! command -v flutter >/dev/null 2>&1 || ! command -v adb >/dev/null 2>&1; then
+      echo "Run ./start-mobile-local.sh --setup-android first."
+      exit 1
+    fi
+    DEV="$(adb devices | awk '$2=="device"{print $1; exit}')"
+    if [[ -z "$DEV" ]]; then
+      echo "No Android device connected. Connect USB or run ./start-mobile-local.sh --pair-wireless."
+      exit 1
+    fi
+    cd "$MOBILE_DIR"
+    flutter pub get
+    flutter build apk --debug --dart-define=AVIZAA_API_URL=http://localhost:3000
+    adb -s "$DEV" push build/app/outputs/flutter-apk/app-debug.apk /sdcard/Download/avizaa-dpp.apk
+    adb -s "$DEV" reverse tcp:3000 tcp:3000 || true
+    echo ""
+    echo "APK pushed to /sdcard/Download/avizaa-dpp.apk on $DEV and port 3000 forwarded!"
+    echo "Open File Manager -> Downloads -> tap avizaa-dpp.apk -> Install."
+    exit 0
+    ;;
 esac
 
 if ! command -v flutter >/dev/null 2>&1; then
@@ -196,17 +216,18 @@ if ! command -v adb >/dev/null 2>&1; then
   exit 1
 fi
 
-# Check local backend on port 3001
-if ! curl -sf http://localhost:3001/health >/dev/null 2>&1; then
+# Check local backend on port 3000
+if ! curl -sf http://localhost:3000/health >/dev/null 2>&1; then
   echo ""
-  echo "Warning: Local backend is not reachable on http://localhost:3001."
+  echo "Warning: Local backend is not reachable on http://localhost:3000."
   echo "Keep ./auto-sync-local.sh or ./start-local.sh running in another terminal!"
 fi
 
-# Forward Android phone's localhost:3001 -> Mac Mini's localhost:3001
-if adb devices 2>/dev/null | grep -qE $'\tdevice$'; then
-  echo ">>> Forwarding phone localhost:3001 -> Mac Mini localhost:3001 via adb reverse..."
-  adb reverse tcp:3001 tcp:3001 || true
+# Forward Android phone's localhost:3000 -> Mac Mini's localhost:3000
+DEV="$(adb devices 2>/dev/null | awk '$2=="device"{print $1; exit}')"
+if [[ -n "$DEV" ]]; then
+  echo ">>> Forwarding phone localhost:3000 -> Mac Mini localhost:3000 on $DEV..."
+  adb -s "$DEV" reverse tcp:3000 tcp:3000 || true
 else
   echo ""
   echo "No Android phone connected yet. Run:"
@@ -218,5 +239,5 @@ cd "$MOBILE_DIR"
 flutter pub get
 
 echo ""
-echo "Launching Avizaa DPP on your Android phone (connected to http://localhost:3001)..."
-exec flutter run --dart-define=AVIZAA_API_URL=http://localhost:3001
+echo "Launching Avizaa DPP on $DEV (connected to http://localhost:3000)..."
+exec flutter run -d "$DEV" --dart-define=AVIZAA_API_URL=http://localhost:3000

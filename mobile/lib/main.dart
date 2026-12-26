@@ -17,9 +17,9 @@ const String _envApiBaseUrl = String.fromEnvironment('AVIZAA_API_URL');
 String resolveDefaultApiBaseUrl() {
   if (_envApiBaseUrl.isNotEmpty) return _envApiBaseUrl;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-    return 'http://10.0.2.2:3001';
+    return 'http://10.0.2.2:3000';
   }
-  return 'http://localhost:3001';
+  return 'http://localhost:3000';
 }
 
 void main() {

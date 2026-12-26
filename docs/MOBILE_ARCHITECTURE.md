@@ -65,7 +65,7 @@ cd mobile
 flutter run --dart-define=AVIZAA_API_URL=https://dpp.avizaa.com
 
 # Or against your Mac Mini local backend on the same Wi-Fi:
-flutter run --dart-define=AVIZAA_API_URL=http://192.168.1.50:3001
+flutter run --dart-define=AVIZAA_API_URL=http://192.168.1.50:3000
 ```
 You can also change the API server URL live inside the app under the **Server** tab without rebuilding.
 
