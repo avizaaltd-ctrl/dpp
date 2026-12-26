@@ -198,6 +198,34 @@ case "${1:-}" in
     echo "Open File Manager -> Downloads -> tap avizaa-dpp.apk -> Install."
     exit 0
     ;;
+  --release-prod)
+    PROD_URL="${2:-https://dpp.avizaa.com}"
+    if ! command -v flutter >/dev/null 2>&1; then
+      echo "Run ./start-mobile-local.sh --setup-android first."
+      exit 1
+    fi
+    cd "$MOBILE_DIR"
+    flutter pub get
+    echo ">>> Building signed release APK pointed at $PROD_URL ..."
+    flutter build apk --release --dart-define="AVIZAA_API_URL=$PROD_URL"
+    cp build/app/outputs/flutter-apk/app-release.apk "$MOBILE_DIR/avizaa-dpp-live.apk"
+    echo ""
+    echo "Production Release APK ready at:"
+    echo "  $MOBILE_DIR/avizaa-dpp-live.apk"
+    if command -v adb >/dev/null 2>&1; then
+      DEV="$(adb devices 2>/dev/null | awk '$2=="device"{print $1; exit}')"
+      if [[ -n "$DEV" ]]; then
+        echo ">>> Pushing release APK to connected Android device ($DEV)..."
+        adb -s "$DEV" push "$MOBILE_DIR/avizaa-dpp-live.apk" /sdcard/Download/avizaa-dpp-live.apk
+        echo ""
+        echo "Pushed to /sdcard/Download/avizaa-dpp-live.apk on $DEV!"
+        echo "On your phone: File Manager -> Downloads -> tap avizaa-dpp-live.apk -> Install/Update."
+      else
+        echo "Tip: Connect your phone or share mobile/avizaa-dpp-live.apk directly to any Android device."
+      fi
+    fi
+    exit 0
+    ;;
 esac
 
 if ! command -v flutter >/dev/null 2>&1; then

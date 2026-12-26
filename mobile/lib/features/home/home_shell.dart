@@ -475,6 +475,20 @@ class _HomeShellState extends State<HomeShell> {
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(labelText: 'API Base URL'),
                 ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.public_rounded, size: 16, color: AvizaaColors.emerald),
+                      label: const Text('Live IONOS (dpp.avizaa.com)'),
+                      onPressed: () {
+                        _serverUrlCtrl.text = 'https://dpp.avizaa.com';
+                        _saveServerUrl();
+                      },
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: _saveServerUrl,
