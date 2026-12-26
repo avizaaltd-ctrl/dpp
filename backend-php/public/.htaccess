@@ -3,7 +3,7 @@
 # Place in your domain web root: /kunden/homepages/38/d993195437/htdocs/avizaa/dpp/public/.htaccess
 # ==============================================================================
 
-Options -Indexes
+Options -Indexes -MultiViews
 RewriteEngine On
 RewriteBase /
 
