@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../gs1/gs1_parser.dart';
 import '../models/passport_models.dart';
@@ -11,6 +12,18 @@ class DppApiException implements Exception {
 
   @override
   String toString() => statusCode != null ? 'HTTP $statusCode: $message' : message;
+}
+
+class ExportedReportFile {
+  const ExportedReportFile({
+    required this.bytes,
+    required this.filename,
+    required this.mimeType,
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String mimeType;
 }
 
 /// Cross-platform Flutter HTTP client for the Avizaa DPP REST API.
@@ -36,9 +49,12 @@ class DppApiClient {
 
   static String _normalizeBase(String raw) => raw.trim().replaceFirst(RegExp(r'/+$'), '');
 
-  Future<Map<String, String>> _buildHeaders({bool jsonBody = false}) async {
+  Future<Map<String, String>> _buildHeaders({
+    bool jsonBody = false,
+    String accept = 'application/json',
+  }) async {
     final headers = <String, String>{
-      'Accept': 'application/json',
+      'Accept': accept,
     };
     if (jsonBody) {
       headers['Content-Type'] = 'application/json';
@@ -78,6 +94,19 @@ class DppApiClient {
     return rawList
         .whereType<Map<String, dynamic>>()
         .map(PassportSummary.fromJson)
+        .toList();
+  }
+
+  Future<List<TenantPassportItem>> listTenantPassports() async {
+    final res = await _http.get(
+      Uri.parse('$_baseUrl/api/v1/passports'),
+      headers: await _buildHeaders(),
+    );
+    final payload = _decodeJsonObject(res);
+    final rawList = (payload['passports'] as List<dynamic>?) ?? const [];
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(TenantPassportItem.fromJson)
         .toList();
   }
 
@@ -121,6 +150,52 @@ class DppApiClient {
       body: jsonEncode({'message': message}),
     );
     return ChatResponsePayload.fromJson(_decodeJsonObject(res));
+  }
+
+  /// Pushes live BMS State of Health (Points 61–66) & usage telemetry (68–71) for a tenant passport.
+  Future<BmsTelemetryReceipt> ingestBmsTelemetry(BmsTelemetryPayload payload) async {
+    final res = await _http.post(
+      Uri.parse('$_baseUrl/api/v1/bms/telemetry'),
+      headers: await _buildHeaders(jsonBody: true),
+      body: jsonEncode(payload.toJson()),
+    );
+    return BmsTelemetryReceipt.fromJson(_decodeJsonObject(res));
+  }
+
+  /// Fetches the live Feb 2027 Compliance Gap Report for a persisted passport.
+  Future<ComplianceGapReport> getComplianceGapReport(String passportId) async {
+    final res = await _http.get(
+      Uri.parse('$_baseUrl/api/v1/passports/$passportId/gap-report'),
+      headers: await _buildHeaders(),
+    );
+    final payload = _decodeJsonObject(res);
+    return ComplianceGapReport.fromJson(payload['gapReport'] as Map<String, dynamic>);
+  }
+
+  /// Downloads the branded EU Readiness Audit Report as PDF or CSV bytes for mobile sharing.
+  Future<ExportedReportFile> exportComplianceGapReport(
+    String passportId, {
+    required String format,
+  }) async {
+    final fmt = format.toLowerCase() == 'csv' ? 'csv' : 'pdf';
+    final mime = fmt == 'csv' ? 'text/csv' : 'application/pdf';
+    final res = await _http.get(
+      Uri.parse('$_baseUrl/api/v1/passports/$passportId/gap-report/export?format=$fmt'),
+      headers: await _buildHeaders(accept: mime),
+    );
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      String message = 'Export failed (${res.statusCode})';
+      try {
+        final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+        message = decoded['message']?.toString() ?? message;
+      } catch (_) {}
+      throw DppApiException(message, statusCode: res.statusCode);
+    }
+    return ExportedReportFile(
+      bytes: res.bodyBytes,
+      filename: 'avizaa-eu-gap-report-$passportId.$fmt',
+      mimeType: mime,
+    );
   }
 
   void dispose() {

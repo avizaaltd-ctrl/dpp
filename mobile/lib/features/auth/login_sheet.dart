@@ -104,17 +104,24 @@ class _LoginSheetState extends State<LoginSheet> {
             runSpacing: 6,
             children: [
               ActionChip(
-                label: const Text('Demo Repairer (Tier 2)'),
+                label: const Text('Manufacturer Admin'),
                 onPressed: () {
-                  _emailCtrl.text = 'repairer@nordicvolt.eu';
-                  _passwordCtrl.text = 'RepairerDemo2027!';
+                  _emailCtrl.text = 'admin@avizaa.com';
+                  _passwordCtrl.text = 'AvizaaAdmin!2027';
                 },
               ),
               ActionChip(
-                label: const Text('Demo Authority (Tier 3)'),
+                label: const Text('Repairer (Tier 2)'),
                 onPressed: () {
-                  _emailCtrl.text = 'inspector@eu-msa.europa.eu';
-                  _passwordCtrl.text = 'AuthorityDemo2027!';
+                  _emailCtrl.text = 'repairer@eurofix.eu';
+                  _passwordCtrl.text = 'RepairUser!2027';
+                },
+              ),
+              ActionChip(
+                label: const Text('Authority (Tier 3)'),
+                onPressed: () {
+                  _emailCtrl.text = 'inspector@msa.europa.eu';
+                  _passwordCtrl.text = 'Authority!2027';
                 },
               ),
             ],

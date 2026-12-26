@@ -9,6 +9,7 @@ import '../../scanners/scanner_contracts.dart';
 import '../auth/login_sheet.dart';
 import '../nfc/nfc_scanner_tab.dart';
 import '../passport/passport_screen.dart';
+import '../technician/factory_ops_tab.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -111,6 +112,7 @@ class _HomeShellState extends State<HomeShell> {
           nfcService: widget.nfcService,
           gs1Path: gs1Path,
           currentAccessTier: () => _activeTier,
+          currentUser: () => _session?.user,
           onRequestLogin: _openLoginSheet,
         ),
       ),
@@ -210,6 +212,14 @@ class _HomeShellState extends State<HomeShell> {
             apiBaseUrl: widget.apiClient.baseUrl,
             onResolvedScan: (scan) => _openPassport(scan.identifiers.canonicalPath),
           ),
+          FactoryOpsTab(
+            apiClient: widget.apiClient,
+            nfcService: widget.nfcService,
+            session: _session,
+            fallbackPublicPassports: _passports,
+            onRequestLogin: _openLoginSheet,
+            onOpenPassport: _openPassport,
+          ),
           _buildSettingsTab(),
         ],
       ),
@@ -228,6 +238,10 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(
             icon: Icon(Icons.nfc_rounded),
             label: 'NFC Tag',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.precision_manufacturing_rounded),
+            label: 'Ops',
           ),
           NavigationDestination(
             icon: Icon(Icons.tune_rounded),
@@ -267,7 +281,7 @@ class _HomeShellState extends State<HomeShell> {
                 children: [
                   ElevatedButton(onPressed: _loadDirectory, child: const Text('Retry')),
                   OutlinedButton(
-                    onPressed: () => setState(() => _tabIndex = 3),
+                    onPressed: () => setState(() => _tabIndex = 4),
                     child: const Text('Configure Server URL'),
                   ),
                 ],

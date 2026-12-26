@@ -4,6 +4,8 @@ import '../../core/models/passport_models.dart';
 import '../../core/storage/offline_passport_cache.dart';
 import '../../core/theme/avizaa_theme.dart';
 import '../../scanners/scanner_contracts.dart';
+import '../technician/bms_telemetry_sheet.dart';
+import '../technician/gap_report_sheet.dart';
 import 'widgets/bms_health_card.dart';
 import 'widgets/passport_qr_sheet.dart';
 
@@ -16,6 +18,7 @@ class PassportScreen extends StatefulWidget {
     required this.gs1Path,
     required this.currentAccessTier,
     required this.onRequestLogin,
+    this.currentUser,
   });
 
   final DppApiClient apiClient;
@@ -23,6 +26,7 @@ class PassportScreen extends StatefulWidget {
   final NfcScannerService nfcService;
   final String gs1Path;
   final AccessTier Function() currentAccessTier;
+  final AuthUser? Function()? currentUser;
   final Future<void> Function() onRequestLogin;
 
   @override
@@ -99,6 +103,41 @@ class _PassportScreenState extends State<PassportScreen> {
         passport: passport,
         apiBaseUrl: widget.apiClient.baseUrl,
         nfcService: widget.nfcService,
+      ),
+    );
+  }
+
+  void _openBmsPushSheet(ResolvedPassport passport) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AvizaaColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => BmsTelemetrySheet(
+        apiClient: widget.apiClient,
+        passportId: passport.passportId,
+        modelName: passport.modelName,
+        gs1Path: passport.gs1DigitalLink,
+        initialStatus: passport.batteryStatus,
+        onIngested: (_) => _loadPassport(),
+      ),
+    );
+  }
+
+  void _openGapReportSheet(ResolvedPassport passport) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AvizaaColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => GapReportSheet(
+        apiClient: widget.apiClient,
+        passportId: passport.passportId,
+        modelName: passport.modelName,
       ),
     );
   }
@@ -277,7 +316,10 @@ class _PassportScreenState extends State<PassportScreen> {
                               ),
                             ),
                             const SizedBox(height: 12),
-                            Row(
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 OutlinedButton.icon(
                                   style: OutlinedButton.styleFrom(
@@ -289,16 +331,42 @@ class _PassportScreenState extends State<PassportScreen> {
                                   icon: const Icon(Icons.qr_code_2_rounded, size: 17),
                                   label: const Text('QR & Share'),
                                 ),
-                                const SizedBox(width: 8),
-                                const Icon(
-                                  Icons.offline_pin_rounded,
-                                  size: 16,
-                                  color: AvizaaColors.emeraldBright,
-                                ),
-                                const SizedBox(width: 4),
-                                const Text(
-                                  'Saved Offline',
-                                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                                if (widget.currentUser?.call()?.canPushBms == true)
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AvizaaColors.emeraldBright,
+                                      side: const BorderSide(color: AvizaaColors.emeraldBright),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    ),
+                                    onPressed: () => _openBmsPushSheet(passport),
+                                    icon: const Icon(Icons.monitor_heart_rounded, size: 17),
+                                    label: const Text('Push BMS'),
+                                  ),
+                                if (widget.currentUser?.call()?.canViewGapReport == true)
+                                  OutlinedButton.icon(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white,
+                                      side: const BorderSide(color: Colors.white38),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    ),
+                                    onPressed: () => _openGapReportSheet(passport),
+                                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 17),
+                                    label: const Text('Gap Report'),
+                                  ),
+                                const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.offline_pin_rounded,
+                                      size: 16,
+                                      color: AvizaaColors.emeraldBright,
+                                    ),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'Saved Offline',
+                                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),

@@ -33,10 +33,10 @@ class BmsHealthCard extends StatelessWidget {
     if (!passport.hasBms) return const SizedBox.shrink();
 
     final bmsPoints = passport.dataPoints
-        .where((dp) => dp.dataPointNumber >= 62 && dp.dataPointNumber <= 71 && dp.value != null)
+        .where((dp) => dp.dataPointNumber >= 61 && dp.dataPointNumber <= 71 && dp.value != null)
         .toList();
 
-    // If user is on PUBLIC tier and BMS SoH fields (62–66) are gated to LEGITIMATE_INTEREST:
+    // If user is on PUBLIC tier and BMS SoH fields (61–66) are gated to LEGITIMATE_INTEREST:
     if (bmsPoints.isEmpty) {
       return Card(
         margin: const EdgeInsets.only(top: 12),
@@ -58,12 +58,12 @@ class BmsHealthCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Live BMS State of Health (Points 62–71)',
+                      'Live BMS State of Health (Points 61–71)',
                       style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Sign in as Repairer, Recycler, or Authority to view SoH %, cycle counts, and thermal diagnostics.',
+                      'Sign in as Manufacturer, Repairer, or Authority to view SoH %, cycle counts, and thermal diagnostics.',
                       style: TextStyle(fontSize: 12, color: AvizaaColors.textSecondary),
                     ),
                   ],
@@ -80,22 +80,27 @@ class BmsHealthCard extends StatelessWidget {
       );
     }
 
-    final sohPoint = _findPoint(const [62, 63], const ['state_of_health', 'soh', 'remaining_capacity']);
-    final socOrEffPoint = _findPoint(const [65, 64], const ['efficiency', 'power_capability', 'state_of_charge']);
+    final sohPoint = _findPoint(
+      const [61, 62, 64],
+      const ['soce', 'state_of_health', 'soh', 'remaining_capacity', 'efficiency'],
+    );
+    final socOrEffPoint = _findPoint(const [64, 63, 65], const ['efficiency', 'remaining_power', 'self_discharge']);
     final cyclesPoint = _findPoint(const [68, 67], const ['cycle', 'full_cycles']);
-    final tempOrEventPoint = _findPoint(const [70, 69, 71], const ['temperature', 'deep_discharge', 'extreme']);
+    final tempOrEventPoint = _findPoint(const [70, 71, 69], const ['temperature', 'operating_environment', 'state_of_charge']);
 
     // Derive primary percentage (0..100) for radial gauge
     double? primaryPercent;
-    if (sohPoint != null) {
-      final raw = sohPoint.numericValue;
-      if (raw != null) {
-        if ((sohPoint.unit ?? '').contains('%') || raw <= 100.0) {
-          primaryPercent = raw.clamp(0.0, 100.0);
-        } else if (passport.capacityKwh > 0) {
-          // Convert remaining capacity kWh into % of rated capacity
-          primaryPercent = ((raw / passport.capacityKwh) * 100.0).clamp(0.0, 100.0);
-        }
+    for (final candidate in [
+      _findPoint(const [61], const ['soce']),
+      _findPoint(const [62], const ['state_of_health', 'soh']),
+      _findPoint(const [64], const ['efficiency']),
+      sohPoint,
+    ]) {
+      if (candidate == null) continue;
+      final raw = candidate.numericValue;
+      if (raw != null && ((candidate.unit ?? '').contains('%') || raw <= 100.0)) {
+        primaryPercent = raw.clamp(0.0, 100.0);
+        break;
       }
     }
     final gaugePercent = primaryPercent ?? 92.0;
