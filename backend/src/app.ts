@@ -30,6 +30,7 @@ export function createApp(deps: AppDependencies): Express {
   const passportRepo = new PassportRepository(db);
 
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(
     helmet({

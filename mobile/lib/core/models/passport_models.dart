@@ -160,16 +160,20 @@ class PassportDataPoint {
   }
 
   factory PassportDataPoint.fromJson(Map<String, dynamic> json) => PassportDataPoint(
-        dataPointNumber: (json['dataPointNumber'] as num?)?.toInt() ?? 0,
-        fieldKey: json['fieldKey']?.toString() ?? '',
+        dataPointNumber:
+            (json['pointNumber'] as num?)?.toInt() ??
+            (json['dataPointNumber'] as num?)?.toInt() ??
+            0,
+        fieldKey: json['fieldKey']?.toString() ?? json['code']?.toString() ?? '',
         label: json['label']?.toString() ?? '',
         section: json['section']?.toString() ?? 'General',
         accessTier: AccessTier.fromWire(json['accessTier']?.toString() ?? 'PUBLIC'),
-        isDormantFeb2027: json['isDormantFeb2027'] == true,
+        isDormantFeb2027: json['isDormantFeb2027'] == true || json['dormantFeb2027'] == true,
         value: json['value'],
         unit: json['unit']?.toString(),
         documentUrl: json['documentUrl']?.toString(),
-        documentSha256: json['documentSha256']?.toString(),
+        documentSha256:
+            json['integritySha256']?.toString() ?? json['documentSha256']?.toString(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -214,20 +218,39 @@ class ResolvedPassport {
   final List<PassportDataPoint> dataPoints;
 
   factory ResolvedPassport.fromJson(Map<String, dynamic> json) {
-    final rawPoints = (json['dataPoints'] as List<dynamic>?) ?? const [];
+    final nested = json['passport'] is Map<String, dynamic>
+        ? json['passport'] as Map<String, dynamic>
+        : json;
+    final rawPoints = (json['fields'] as List<dynamic>?) ??
+        (json['dataPoints'] as List<dynamic>?) ??
+        const [];
+    final rawGs1 = json['gs1DigitalLink']?.toString() ?? '';
+    final gtin = nested['gtin']?.toString() ?? '';
+    final batch = nested['batchLot']?.toString() ?? '';
+    final serial = nested['serialNumber']?.toString() ?? '';
+    final canonicalGs1 = (gtin.isNotEmpty && batch.isNotEmpty && serial.isNotEmpty)
+        ? '/01/$gtin/10/$batch/21/$serial'
+        : rawGs1;
+
+    final granted = AccessTier.fromWire(
+      json['accessTierGranted']?.toString() ?? 'PUBLIC',
+    );
+    final notice = json['restrictedNotice']?.toString() ??
+        (granted == AccessTier.publicTier && json['restrictedTiersAvailable'] is List
+            ? 'Restricted Tier 2 (Repair/Recycling & BMS) and Tier 3 (Authorities) fields are hidden per EU Art. 77(2).'
+            : null);
+
     return ResolvedPassport(
-      passportId: json['passportId']?.toString() ?? '',
-      passportUid: json['passportUid']?.toString() ?? '',
-      gs1DigitalLink: json['gs1DigitalLink']?.toString() ?? '',
-      batteryCategory: json['batteryCategory']?.toString() ?? 'EV',
-      modelName: json['modelName']?.toString() ?? 'EU Battery Passport',
-      capacityKwh: (json['capacityKwh'] as num?)?.toDouble() ?? 0.0,
-      hasBms: json['hasBms'] == true,
-      batteryStatus: json['batteryStatus']?.toString() ?? 'original',
-      accessTierGranted: AccessTier.fromWire(
-        json['accessTierGranted']?.toString() ?? 'PUBLIC',
-      ),
-      restrictedNotice: json['restrictedNotice']?.toString(),
+      passportId: nested['id']?.toString() ?? json['passportId']?.toString() ?? '',
+      passportUid: nested['uniqueIdentifier']?.toString() ?? json['passportUid']?.toString() ?? '',
+      gs1DigitalLink: canonicalGs1,
+      batteryCategory: nested['batteryCategory']?.toString() ?? 'EV',
+      modelName: nested['modelName']?.toString() ?? 'EU Battery Passport',
+      capacityKwh: (nested['capacityKwh'] as num?)?.toDouble() ?? 0.0,
+      hasBms: nested['hasBms'] == true,
+      batteryStatus: nested['batteryStatus']?.toString() ?? 'original',
+      accessTierGranted: granted,
+      restrictedNotice: notice,
       dataPoints: rawPoints
           .whereType<Map<String, dynamic>>()
           .map(PassportDataPoint.fromJson)
@@ -268,7 +291,9 @@ class ChatResponsePayload {
         accessTierUsed: AccessTier.fromWire(
           json['accessTierUsed']?.toString() ?? 'PUBLIC',
         ),
-        citations: ((json['citations'] as List<dynamic>?) ?? const [])
+        citations: ((json['citedPoints'] as List<dynamic>?) ??
+                (json['citations'] as List<dynamic>?) ??
+                const [])
             .map((e) => e.toString())
             .toList(),
         fallbackMode: json['fallbackMode'] == true,

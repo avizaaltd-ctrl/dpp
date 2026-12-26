@@ -111,9 +111,11 @@ class DppApiClient {
   }
 
   Future<ResolvedPassport> resolveGs1Path(String canonicalPath) async {
-    final normalizedPath = canonicalPath.startsWith('/') ? canonicalPath : '/$canonicalPath';
+    final parsed = Gs1Parser.parse(canonicalPath);
+    final normalizedPath =
+        parsed?.canonicalPath ?? (canonicalPath.startsWith('/') ? canonicalPath : '/$canonicalPath');
     final res = await _http.get(
-      Uri.parse('$_baseUrl$normalizedPath'),
+      Uri.parse('$_baseUrl$normalizedPath?format=json'),
       headers: await _buildHeaders(),
     );
     return ResolvedPassport.fromJson(_decodeJsonObject(res));
@@ -143,9 +145,14 @@ class DppApiClient {
     required String gs1Path,
     required String message,
   }) async {
-    final normalizedPath = gs1Path.startsWith('/') ? gs1Path : '/$gs1Path';
+    final parsed = Gs1Parser.parse(gs1Path);
+    if (parsed == null) {
+      throw const DppApiException('Invalid GS1 path for Repair & Disposal AI chat.');
+    }
     final res = await _http.post(
-      Uri.parse('$_baseUrl$normalizedPath/chat'),
+      Uri.parse(
+        '$_baseUrl/api/v1/passports/${Uri.encodeComponent(parsed.gtin)}/${Uri.encodeComponent(parsed.batchLot)}/${Uri.encodeComponent(parsed.serialNumber)}/chat',
+      ),
       headers: await _buildHeaders(jsonBody: true),
       body: jsonEncode({'message': message}),
     );

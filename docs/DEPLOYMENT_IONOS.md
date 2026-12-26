@@ -127,10 +127,35 @@ RewriteRule ^ index.html [L]
 
 ---
 
-## 6. Post-Deployment Verification Checklist
+## 6. One-Command Deployment from Your Mac Mini (`deploy-ionos.sh`)
+
+Instead of uploading files manually, run [deploy-ionos.sh](../deploy-ionos.sh) from your local machine (which builds locally so IONOS uses zero build-time RAM, uploads `frontend/dist` and `backend/dist`, and runs pure-JS `npm ci --omit=dev` with zero `node-gyp` / C++ build tools):
+
+```bash
+# 1. Dry-run local tests + production build
+./deploy-ionos.sh --build-only
+
+# 2. Deploy to IONOS via SSH (add --seed on first deploy to create demo accounts & passports)
+./deploy-ionos.sh \
+  --host <IONOS_SSH_USER>@<IONOS_SSH_HOST> \
+  --dir ~/avizaa-dpp \
+  --domain https://dpp.avizaa.com \
+  --seed
+
+# 3. Verify live HTTPS health, QR SVG, and Art. 77(2) PUBLIC-only RBAC isolation
+./deploy-ionos.sh --verify https://dpp.avizaa.com
+```
+
+See [backend/.env.production.example](../backend/.env.production.example) for the ready-to-fill production `.env` template (including the Google AI Studio `gemini-3.5-flash-lite` preset).
+
+---
+
+## 7. Post-Deployment Verification & Mobile App Cutover
 
 1. **Health Check**: `curl -s https://dpp.avizaa.com/api/v1/health` returns `{"status":"ok","db":"connected"}`.
-2. **Public GS1 Resolution**: `curl -s -H "Accept: application/json" https://dpp.avizaa.com/01/<gtin>/10/<batch>/21/<serial>` returns `accessTierGranted: "PUBLIC"` and **zero** fields with `accessTier` of `LEGITIMATE_INTEREST` or `AUTHORITIES`.
-3. **QR Export**: Open `https://dpp.avizaa.com/01/<gtin>/10/<batch>/21/<serial>/qr?format=svg` in a browser and scan with a smartphone camera.
+2. **Public GS1 Resolution**: `curl -s "https://dpp.avizaa.com/01/<gtin>/10/<batch>/21/<serial>?format=json"` returns `accessTierGranted: "PUBLIC"` and **zero** fields with `accessTier` of `LEGITIMATE_INTEREST` or `AUTHORITIES`.
+3. **QR Export**: Open `https://dpp.avizaa.com/01/<gtin>/10/<batch>/21/<serial>/qr?format=svg` in a browser and scan with the Avizaa DPP Flutter app or phone camera.
 4. **External LLM Connectivity**: Verify PDF extraction and Repair/Disposal Chat return live responses using `LLM_API_KEY` and `LLM_MODEL` (check outbound HTTPS port 443).
-5. **Backups**: Enable daily automated MySQL snapshots in IONOS Control Panel and retain `audit_logs` for EU Battery Regulation traceability.
+5. **Connect the Flutter Mobile App**: Open the **Server** tab in the Avizaa DPP mobile app and set **API Base URL** to `https://dpp.avizaa.com` (or build a production APK with `flutter build apk --release --dart-define=AVIZAA_API_URL=https://dpp.avizaa.com`).
+6. **Backups**: Enable daily automated MySQL snapshots in IONOS Control Panel and retain `audit_logs` for EU Battery Regulation traceability.
+
