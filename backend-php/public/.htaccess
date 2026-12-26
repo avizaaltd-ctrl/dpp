@@ -1,0 +1,33 @@
+# ==============================================================================
+# Avizaa DPP — IONOS Shared Web Hosting (Apache) Routing Rules
+# Place in your domain web root (e.g. /homepages/.../htdocs/dpp/public/.htaccess)
+# ==============================================================================
+
+Options -Indexes
+RewriteEngine On
+
+# 1. Preserve Authorization: Bearer header for PHP on IONOS Apache/FastCGI
+RewriteCond %{HTTP:Authorization} ^(.*)
+RewriteRule .* - [e=HTTP_AUTHORIZATION:%1]
+
+# 2. Enforce HTTPS for GS1 Digital Link compliance & JWT token safety
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+# 3. Route REST API and GS1 QR endpoints directly to PHP front controller
+RewriteRule ^api/ api.php [L,QSA]
+RewriteRule ^health$ api.php [L,QSA]
+RewriteRule ^01/([^/]+)/10/([^/]+)/21/([^/]+)/qr$ api.php [L,QSA]
+
+# 4. Content negotiation on GS1 Digital Links (/01/{gtin}/10/{batch}/21/{serial}):
+#    - Explicit ?format=json or Accept: application/json -> PHP API
+#    - Browser Accept: text/html -> React SPA (index.html)
+RewriteCond %{QUERY_STRING} (^|&)format=json(&|$) [NC,OR]
+RewriteCond %{HTTP:Accept} application/json [NC]
+RewriteRule ^01/([^/]+)/10/([^/]+)/21/([^/]+)$ api.php [L,QSA]
+
+# 5. Serve static files (JS/CSS/images) directly; fall back to React SPA index.html
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ index.html [L]

@@ -1,0 +1,264 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+
+$passed = 0;
+$failed = 0;
+
+function assertTrue(bool $cond, string $label): void
+{
+    global $passed, $failed;
+    if ($cond) {
+        $passed++;
+        echo "  [PASS] $label\n";
+    } else {
+        $failed++;
+        echo "  [FAIL] $label\n";
+    }
+}
+
+echo "=== Avizaa DPP PHP 8 Backend Integration Test Suite ===\n";
+
+$app = \AvizaaDpp\bootstrapApp(
+    null,
+    [
+        'APP_ENV' => 'test',
+        'APP_BASE_URL' => 'https://dpp.avizaa.com',
+        'DB_DIALECT' => 'sqlite',
+        'DATABASE_URL' => 'sqlite::memory:',
+        'JWT_SECRET' => 'test-secret-key-for-ionos-php-suite-2027',
+        'LLM_API_KEY' => '',
+    ],
+    true
+);
+$router = $app['router'];
+$repo = $app['repo'];
+
+// 1. Catalog count = 72
+$catRes = $router->handle('GET', '/api/v1/catalog');
+$catBody = json_decode($catRes['body'], true);
+assertTrue($catRes['status'] === 200 && ($catBody['totalCount'] ?? 0) === 72, 'Catalog loads all 72 EU Battery Passport points');
+
+// 2. Health endpoint
+$healthRes = $router->handle('GET', '/api/v1/health');
+$healthBody = json_decode($healthRes['body'], true);
+assertTrue($healthRes['status'] === 200 && ($healthBody['db'] ?? '') === 'connected', 'Health endpoint reports DB connected');
+
+// 3. Tenant A Registration & Auth
+$regA = $router->handle('POST', '/api/v1/auth/register-tenant', [], [], [
+    'tenantName' => 'NordicVolt GmbH',
+    'tenantSlug' => 'nordicvolt',
+    'eoriNumber' => 'DE123456789',
+    'adminEmail' => 'admin@nordicvolt.eu',
+    'password' => 'StrongPass!2027',
+]);
+$regABody = json_decode($regA['body'], true);
+$tokenA = (string) ($regABody['token'] ?? '');
+assertTrue($regA['status'] === 201 && $tokenA !== '', 'Registers Tenant A and issues HS256 JWT');
+
+// 4. Tenant B Registration (for isolation check)
+$regB = $router->handle('POST', '/api/v1/auth/register-tenant', [], [], [
+    'tenantName' => 'OtherBattery SAS',
+    'tenantSlug' => 'otherbattery',
+    'adminEmail' => 'admin@otherbattery.fr',
+    'password' => 'StrongPass!2027',
+]);
+$tokenB = (string) (json_decode($regB['body'], true)['token'] ?? '');
+assertTrue($regB['status'] === 201 && $tokenB !== '', 'Registers Tenant B');
+
+// Seed Tier 2 Repairer & Tier 3 Authority users
+$repo->createUser([
+    'tenantId' => null,
+    'email' => 'repairer@test.eu',
+    'password' => 'RepairPass!2027',
+    'role' => 'LEGITIMATE_INTEREST',
+    'accessTier' => 'LEGITIMATE_INTEREST',
+    'organizationName' => 'Test Repairer',
+]);
+$repo->createUser([
+    'tenantId' => null,
+    'email' => 'authority@test.eu',
+    'password' => 'AuthPass!2027',
+    'role' => 'AUTHORITIES',
+    'accessTier' => 'AUTHORITIES',
+    'organizationName' => 'EU MSA',
+]);
+$loginRep = json_decode($router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'repairer@test.eu',
+    'password' => 'RepairPass!2027',
+])['body'], true);
+$tokenRep = (string) ($loginRep['token'] ?? '');
+
+$loginAuth = json_decode($router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'authority@test.eu',
+    'password' => 'AuthPass!2027',
+])['body'], true);
+$tokenAuth = (string) ($loginAuth['token'] ?? '');
+assertTrue($tokenRep !== '' && $tokenAuth !== '', 'Repairer (Tier 2) and Authority (Tier 3) login succeed');
+
+// 5. Regulatory scope rejection (Portable, SLI, Industrial <= 2 kWh)
+$rejPortable = $router->handle('POST', '/api/v1/passports', ['authorization' => "Bearer $tokenA"], [], [
+    'gtin' => '04012345678901',
+    'modelCode' => 'PORT-1',
+    'modelName' => 'AA Portable',
+    'batteryCategory' => 'PORTABLE',
+    'capacityKwh' => 0.01,
+    'batchLot' => 'B1',
+    'serialNumber' => 'S1',
+]);
+$rejSmallInd = $router->handle('POST', '/api/v1/passports', ['authorization' => "Bearer $tokenA"], [], [
+    'gtin' => '04012345678901',
+    'modelCode' => 'IND-1',
+    'modelName' => 'Small Industrial 1.5 kWh',
+    'batteryCategory' => 'INDUSTRIAL_GT_2KWH',
+    'capacityKwh' => 1.5,
+    'batchLot' => 'B1',
+    'serialNumber' => 'S2',
+]);
+assertTrue($rejPortable['status'] === 422 && $rejSmallInd['status'] === 422, 'Rejects out-of-scope Portable and Industrial <= 2 kWh batteries (HTTP 422)');
+
+// 6. Create EV Passport with PUBLIC, LEGITIMATE_INTEREST, and AUTHORITIES fields
+$createEv = $router->handle('POST', '/api/v1/passports', ['authorization' => "Bearer $tokenA"], [], [
+    'gtin' => '04012345678901',
+    'modelCode' => 'NV-EV-75',
+    'modelName' => 'NordicVolt EV 75 kWh',
+    'batteryCategory' => 'EV',
+    'capacityKwh' => 75.0,
+    'hasBms' => true,
+    'batchLot' => 'BATCH2027A',
+    'serialNumber' => 'SN000142',
+    'isPublished' => true,
+    'fields' => [
+        ['pointNumber' => 12, 'value' => 'NMC 811'],
+        ['pointNumber' => 14, 'value' => 'Water mist cooling'],
+        ['pointNumber' => 48, 'value' => 'SECRET_DISMANTLE_MANUAL_TIER2'],
+        ['pointNumber' => 50, 'value' => 'SECRET_NOTIFIED_BODY_REPORT_TIER3'],
+    ],
+]);
+$createEvBody = json_decode($createEv['body'], true);
+$passportId = (string) ($createEvBody['passport']['id'] ?? '');
+assertTrue($createEv['status'] === 201 && $passportId !== '', 'Creates in-scope EV passport with multi-tier fields');
+
+// 7. STRICT RBAC ZERO-LEAK CHECK on GS1 Digital Link
+$pubRes = $router->handle('GET', '/01/04012345678901/10/BATCH2027A/21/SN000142', [], ['format' => 'json']);
+$pubBody = json_decode($pubRes['body'], true);
+$pubLeaked = array_filter($pubBody['fields'] ?? [], static fn (array $f): bool => $f['accessTier'] !== 'PUBLIC');
+assertTrue(
+    $pubRes['status'] === 200
+    && ($pubBody['accessTierGranted'] ?? '') === 'PUBLIC'
+    && count($pubLeaked) === 0
+    && !str_contains($pubRes['body'], 'SECRET_DISMANTLE_MANUAL_TIER2')
+    && !str_contains($pubRes['body'], 'SECRET_NOTIFIED_BODY_REPORT_TIER3'),
+    'Unauthenticated GS1 request returns ONLY PUBLIC fields with ZERO Tier 2/3 leaks'
+);
+
+$repRes = $router->handle('GET', '/01/04012345678901/10/BATCH2027A/21/SN000142', ['authorization' => "Bearer $tokenRep"], ['format' => 'json']);
+assertTrue(
+    $repRes['status'] === 200
+    && str_contains($repRes['body'], 'SECRET_DISMANTLE_MANUAL_TIER2')
+    && !str_contains($repRes['body'], 'SECRET_NOTIFIED_BODY_REPORT_TIER3'),
+    'Repairer (Tier 2) sees Tier 2 fields and NEVER sees Tier 3 Authorities fields'
+);
+
+$authRes = $router->handle('GET', '/01/04012345678901/10/BATCH2027A/21/SN000142', ['authorization' => "Bearer $tokenAuth"], ['format' => 'json']);
+assertTrue(
+    $authRes['status'] === 200
+    && str_contains($authRes['body'], 'SECRET_DISMANTLE_MANUAL_TIER2')
+    && str_contains($authRes['body'], 'SECRET_NOTIFIED_BODY_REPORT_TIER3'),
+    'Authorities (Tier 3) sees all 3 access tiers'
+);
+
+// 8. Multi-tenant isolation check
+$crossTenant = $router->handle('GET', "/api/v1/passports/$passportId", ['authorization' => "Bearer $tokenB"]);
+assertTrue($crossTenant['status'] === 404, 'Tenant B cannot access Tenant A passport (strict tenant_id isolation)');
+
+// 9. QR SVG generator check
+$qrRes = $router->handle('GET', '/01/04012345678901/10/BATCH2027A/21/SN000142/qr', [], ['format' => 'svg']);
+assertTrue(
+    $qrRes['status'] === 200
+    && str_contains($qrRes['headers']['Content-Type'] ?? '', 'image/svg+xml')
+    && str_contains($qrRes['body'], '<svg')
+    && str_contains($qrRes['body'], '<path'),
+    'Pure-PHP QR generator produces valid SVG for GS1 Digital Link'
+);
+
+// 10. Live BMS Telemetry Ingestion
+$bmsRes = $router->handle('POST', '/api/v1/bms/telemetry', ['authorization' => "Bearer $tokenA"], [], [
+    'passportId' => $passportId,
+    'socePct' => 94.5,
+    'remainingCapacityAh' => 188.0,
+    'remainingPowerW' => 145000,
+    'remainingRoundTripEfficiencyPct' => 93.2,
+    'selfDischargeRatePctPerMonth' => 1.1,
+    'ohmicResistanceOhm' => 0.021,
+    'chargeDischargeCycles' => 280,
+]);
+$bmsBody = json_decode($bmsRes['body'], true);
+assertTrue(
+    $bmsRes['status'] === 200
+    && in_array(62, $bmsBody['updatedPoints'] ?? [], true)
+    && in_array(68, $bmsBody['updatedPoints'] ?? [], true),
+    'BMS Telemetry ingestion updates Points 61–68 with BMS_SYNC'
+);
+
+// Tenant B cannot push BMS telemetry to Tenant A
+$bmsCross = $router->handle('POST', '/api/v1/bms/telemetry', ['authorization' => "Bearer $tokenB"], [], [
+    'passportId' => $passportId,
+    'socePct' => 10.0,
+]);
+assertTrue($bmsCross['status'] === 404, 'Tenant B cannot push BMS telemetry into Tenant A passport');
+
+// 11. Compliance Gap Report + PDF & CSV export
+$gapRes = $router->handle('GET', "/api/v1/passports/$passportId/gap-report", ['authorization' => "Bearer $tokenA"]);
+$gapBody = json_decode($gapRes['body'], true);
+assertTrue(
+    $gapRes['status'] === 200
+    && isset($gapBody['gapReport']['readinessScorePercent'])
+    && ($gapBody['gapReport']['summary']['missingBmsCount'] ?? -1) === 0,
+    'Gap Report confirms 0 missing BMS fields after BMS telemetry push'
+);
+
+$pdfRes = $router->handle('GET', "/api/v1/passports/$passportId/gap-report/export", ['authorization' => "Bearer $tokenA"], ['format' => 'pdf']);
+assertTrue(
+    $pdfRes['status'] === 200
+    && str_starts_with($pdfRes['body'], '%PDF-1.4')
+    && str_contains($pdfRes['body'], '%%EOF'),
+    'Pure-PHP Gap Report PDF exporter generates valid %PDF-1.4 binary'
+);
+
+$csvRes = $router->handle('GET', "/api/v1/passports/$passportId/gap-report/export", ['authorization' => "Bearer $tokenA"], ['format' => 'csv']);
+assertTrue(
+    $csvRes['status'] === 200
+    && str_contains($csvRes['headers']['Content-Type'] ?? '', 'text/csv')
+    && str_contains($csvRes['body'], 'Avizaa DPP'),
+    'Gap Report CSV exporter generates valid RFC-4180 CSV'
+);
+
+// 12. Missing LLM_API_KEY -> 503 LLM_NOT_CONFIGURED on PDF extract, graceful fallback on Chat
+$extRes = $router->handle('POST', '/api/v1/extract/pdf', ['authorization' => "Bearer $tokenA"], [], [
+    'batteryCategory' => 'EV',
+    'capacityKwh' => 75,
+    'datasheetText' => 'Sample EV battery 75 kWh NMC 811',
+]);
+$extBody = json_decode($extRes['body'], true);
+assertTrue(
+    $extRes['status'] === 503 && ($extBody['error'] ?? '') === 'LLM_NOT_CONFIGURED',
+    'PDF extractor returns HTTP 503 LLM_NOT_CONFIGURED when LLM_API_KEY is missing'
+);
+
+$chatRes = $router->handle('POST', '/api/v1/passports/04012345678901/BATCH2027A/SN000142/chat', [], [], [
+    'message' => 'What extinguishing agent should I use?',
+]);
+$chatBody = json_decode($chatRes['body'], true);
+assertTrue(
+    $chatRes['status'] === 200
+    && ($chatBody['fallbackMode'] ?? false) === true
+    && str_contains((string) ($chatBody['reply'] ?? ''), 'Water mist cooling')
+    && !str_contains((string) ($chatBody['reply'] ?? ''), 'SECRET_DISMANTLE_MANUAL_TIER2'),
+    'Repair & Disposal AI Chat responds gracefully in fallback mode without leaking Tier 2 fields'
+);
+
+echo "\nSummary: $passed passed, $failed failed.\n";
+exit($failed > 0 ? 1 : 0);

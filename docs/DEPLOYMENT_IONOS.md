@@ -1,12 +1,40 @@
 # IONOS Shared Server Deployment Guide — Avizaa DPP
 
-**Target Environment**: IONOS Linux Shared Hosting (Web Hosting Plus / Node.js-enabled shared server / Managed Server)  
-**Database**: IONOS Managed MySQL 8 / MariaDB 10.6+ (or IONOS Managed PostgreSQL 15+)  
+**Target Environment**: IONOS Shared Linux Web Hosting (`infong` Apache + PHP 8.1+ + MySQL 8/MariaDB) **or** IONOS VPS/Cloud Linux (Node.js 22)  
+**Database**: IONOS Managed MySQL 8 / MariaDB 10.6+  
 **AI Constraint**: **Zero local ML/LLM models.** All AI calls execute over outbound HTTPS using `LLM_API_KEY` and `LLM_MODEL`.
 
 ---
 
-## 1. Prerequisites on IONOS
+## Quick Deploy — IONOS `infong` Shared Web Hosting (PHP 8 + MySQL, £0 Extra Cost)
+
+Standard IONOS `infong` Shared Web Hosting does **not** include Node.js/Passenger and kills long-running daemons. Use our zero-dependency PHP 8 backend (`backend-php/`) + compiled React SPA (`frontend/dist/`) via [deploy-ionos-shared.sh](../deploy-ionos-shared.sh):
+
+```bash
+# 1. Build React frontend & upload to IONOS Shared Hosting (keeps .env & PHP src OUTSIDE web root)
+./deploy-ionos-shared.sh \
+  --host <IONOS_SSH_USER>@<IONOS_SSH_HOST> \
+  --dir /homepages/38/d993195437/htdocs/dpp \
+  --domain https://dpp.avizaa.com
+
+# 2. First-time DB + secrets setup on IONOS (via SSH):
+ssh <IONOS_SSH_USER>@<IONOS_SSH_HOST>
+cd /homepages/38/d993195437/htdocs/dpp/backend-php
+cp .env.example .env
+nano .env           # Set DB_HOST, DB_NAME, DB_USER, DB_PASS, JWT_SECRET (openssl rand -hex 32), LLM_API_KEY
+chmod 600 .env
+php bin/seed.php    # Creates tables, loads all 72 EU catalog points, and seeds demo accounts/passports
+
+# 3. In IONOS Control Panel -> Domains & SSL:
+#    Point your subdomain (e.g. dpp.avizaa.com) document root to: /dpp/public
+
+# 4. Verify live HTTPS health, QR SVG, and zero RBAC leaks:
+./deploy-ionos-shared.sh --verify https://dpp.avizaa.com
+```
+
+---
+
+## Alternative — IONOS Node.js / VPS Deployment Prerequisites
 
 1. **IONOS Control Panel → Databases**: Provision a MySQL 8 / MariaDB 10.6+ database (note host, port, database name, username, password).
 2. **IONOS Control Panel → Domains & SSL**: Enable the included Wildcard/Let's Encrypt SSL certificate on your passport domain (e.g., `dpp.avizaa.com`). GS1 Digital Link QR codes should always point to `https://`.
