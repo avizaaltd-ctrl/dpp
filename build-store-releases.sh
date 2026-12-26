@@ -165,11 +165,14 @@ cmd_build_ios() {
   flutter analyze
   flutter test
 
-  # Ensure CocoaPods dependencies are installed
-  if command -v pod >/dev/null 2>&1; then
-    (cd ios && pod install)
-  else
-    echo "NOTE: CocoaPods ('pod') not found on PATH. Install via 'sudo gem install cocoapods' or 'brew install cocoapods'."
+  # Run pod install only if a Podfile already exists; otherwise `flutter build ipa`
+  # automatically uses Swift Package Manager or generates Podfile on demand.
+  if [[ -f ios/Podfile ]]; then
+    if command -v pod >/dev/null 2>&1; then
+      (cd ios && pod install)
+    else
+      echo "NOTE: CocoaPods ('pod') not found on PATH. Install via 'sudo gem install cocoapods' or 'brew install cocoapods'."
+    fi
   fi
 
   echo ""
