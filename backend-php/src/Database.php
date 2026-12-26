@@ -245,7 +245,57 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     metadata_json TEXT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS compliance_leads (
+    id CHAR(36) PRIMARY KEY,
+    full_name VARCHAR(160) NOT NULL,
+    company_name VARCHAR(200) NOT NULL,
+    work_email VARCHAR(255) NOT NULL,
+    battery_category VARCHAR(64) NOT NULL,
+    annual_volume VARCHAR(64) NOT NULL,
+    plan_interest VARCHAR(64) NOT NULL,
+    notes TEXT NULL,
+    status VARCHAR(32) NOT NULL DEFAULT 'NEW',
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 SQL;
         $this->pdo->exec($ddl);
+    }
+
+    public function ensureLeadsTable(): void
+    {
+        if ($this->dialect === 'sqlite') {
+            $this->pdo->exec(
+                "CREATE TABLE IF NOT EXISTS compliance_leads (
+                    id CHAR(36) PRIMARY KEY,
+                    full_name VARCHAR(160) NOT NULL,
+                    company_name VARCHAR(200) NOT NULL,
+                    work_email VARCHAR(255) NOT NULL,
+                    battery_category VARCHAR(64) NOT NULL,
+                    annual_volume VARCHAR(64) NOT NULL,
+                    plan_interest VARCHAR(64) NOT NULL,
+                    notes TEXT NULL,
+                    status VARCHAR(32) NOT NULL DEFAULT 'NEW',
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"
+            );
+            return;
+        }
+        $this->pdo->exec(
+            "CREATE TABLE IF NOT EXISTS compliance_leads (
+                id               CHAR(36)     NOT NULL,
+                full_name        VARCHAR(160) NOT NULL,
+                company_name     VARCHAR(200) NOT NULL,
+                work_email       VARCHAR(255) NOT NULL,
+                battery_category VARCHAR(64)  NOT NULL,
+                annual_volume    VARCHAR(64)  NOT NULL,
+                plan_interest    VARCHAR(64)  NOT NULL,
+                notes            TEXT         NULL,
+                status           VARCHAR(32)  NOT NULL DEFAULT 'NEW',
+                created_at       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                KEY idx_leads_created (created_at),
+                KEY idx_leads_email (work_email)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
     }
 }

@@ -1,8 +1,11 @@
 import {
   createAvizaaDppClient,
+  type BatchMintRequest,
+  type BatchQrZipRequest,
   type BmsTelemetryPayload,
   type ChatTurn,
   type ComplianceGapReport,
+  type ComplianceLeadInput,
   type CreatePassportInput,
   type ExtractDatasheetRequest,
   type UpsertFieldPayload,
@@ -56,6 +59,22 @@ export const sendRepairDisposalChat = (params: {
   history: ChatTurn[];
   token: string | null;
 }) => webDppClient.sendRepairDisposalChat(params);
+
+export const batchMintPassports = (payload: BatchMintRequest, token: string) =>
+  webDppClient.batchMintPassports(payload, token);
+export const submitComplianceLead = (payload: ComplianceLeadInput) =>
+  webDppClient.submitComplianceLead(payload);
+export const fetchComplianceLeads = (token: string) =>
+  webDppClient.fetchComplianceLeads(token);
+
+export async function downloadBatchQrZip(
+  payload: BatchQrZipRequest,
+  token: string,
+): Promise<string> {
+  const { blob, filename } = await webDppClient.exportBatchQrZipBlob(payload, token);
+  triggerBrowserBlobDownload(blob, filename);
+  return filename;
+}
 
 export async function downloadPassportGapReport(
   passportId: string,

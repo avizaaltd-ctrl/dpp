@@ -5,6 +5,7 @@ import {
   downloadPreliminaryGapReport,
   extractDatasheetWithLlm,
   fetchCatalog,
+  fetchComplianceLeads,
   fetchPassportGapReport,
   fetchTenantPassports,
   upsertPassportFields,
@@ -13,11 +14,13 @@ import {
   type BatteryCategory,
   type CatalogDataPoint,
   type ComplianceGapReport,
+  type ComplianceLeadRecord,
   type ExtractedFieldItem,
   type PdfExtractionResponse,
   type TenantPassportSummary,
   type UpsertFieldPayload,
 } from '../api/passportClient';
+import { BatchMintPanel } from '../components/BatchMintPanel';
 import { BatterySchematic } from '../components/BatterySchematic';
 import { BmsTelemetryPanel } from '../components/BmsTelemetryPanel';
 import { ComplianceGapDashboard } from '../components/ComplianceGapDashboard';
@@ -28,7 +31,7 @@ interface ManufacturerPortalPageProps {
   onNavigate: (path: string) => void;
 }
 
-type PortalTab = 'PASSPORTS' | 'EXTRACT' | 'PUBLISH' | 'BMS';
+type PortalTab = 'PASSPORTS' | 'EXTRACT' | 'PUBLISH' | 'BMS' | 'BATCH' | 'LEADS';
 
 interface EditableDraftField {
   pointNumber: number;
@@ -155,7 +158,13 @@ export function ManufacturerPortalPage({
   const [publishing, setPublishing] = useState(false);
   const [publishedResult, setPublishedResult] = useState<TenantPassportSummary | null>(null);
 
+  // Tab 6: Commercial Audit Leads Inbox (TENANT_ADMIN)
+  const [leads, setLeads] = useState<ComplianceLeadRecord[]>([]);
+  const [loadingLeads, setLoadingLeads] = useState(false);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
+
   const authorized = isManufacturerRole(session);
+  const isTenantAdmin = session?.user.role === 'TENANT_ADMIN';
 
   useEffect(() => {
     document.title = 'Manufacturer Compliance Portal — Avizaa DPP';
@@ -187,6 +196,16 @@ export function ManufacturerPortalPage({
       .catch((err) => setPortalError(err instanceof Error ? err.message : 'Failed to load gap report.'))
       .finally(() => setLoadingGap(false));
   }, [authorized, session?.token, selectedPassportId]);
+
+  useEffect(() => {
+    if (!isTenantAdmin || !session || activeTab !== 'LEADS') return;
+    setLoadingLeads(true);
+    setLeadsError(null);
+    fetchComplianceLeads(session.token)
+      .then(setLeads)
+      .catch((err) => setLeadsError(err instanceof Error ? err.message : 'Unable to load audit leads.'))
+      .finally(() => setLoadingLeads(false));
+  }, [isTenantAdmin, session?.token, activeTab]);
 
   if (!authorized || !session) {
     return (
@@ -472,6 +491,28 @@ export function ManufacturerPortalPage({
           >
             4. Live BMS Telemetry
           </button>
+          <button
+            id="tab-portal-batch"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'BATCH'}
+            className={`portal-tab ${activeTab === 'BATCH' ? 'portal-tab--active' : ''}`}
+            onClick={() => setActiveTab('BATCH')}
+          >
+            5. Batch Mint &amp; QR ZIP
+          </button>
+          {isTenantAdmin && (
+            <button
+              id="tab-portal-leads"
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'LEADS'}
+              className={`portal-tab ${activeTab === 'LEADS' ? 'portal-tab--active' : ''}`}
+              onClick={() => setActiveTab('LEADS')}
+            >
+              6. Audit Leads{leads.length > 0 ? ` (${leads.length})` : ''}
+            </button>
+          )}
         </div>
       </section>
 
@@ -1168,6 +1209,156 @@ export function ManufacturerPortalPage({
             fetchTenantPassports(session.token).then(setPassports).catch(() => undefined);
           }}
         />
+      )}
+
+      {/* TAB 5: BULK FACTORY BATCH MINTING & PRINT-READY QR ZIP */}
+      {activeTab === 'BATCH' && (
+        <BatchMintPanel
+          passports={passports}
+          token={session.token}
+          onNavigate={onNavigate}
+          onBatchMinted={() => {
+            fetchTenantPassports(session.token).then(setPassports).catch(() => undefined);
+          }}
+        />
+      )}
+
+      {/* TAB 6: COMMERCIAL AUDIT LEADS INBOX (TENANT_ADMIN) */}
+      {activeTab === 'LEADS' && isTenantAdmin && (
+        <div className="portal-stack">
+          <section className="portal-card">
+            <div className="directory-section-header" style={{ marginTop: 0 }}>
+              <div>
+                <h2>Commercial EU Feb 2027 Audit Leads ({leads.length})</h2>
+                <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                  Inbound compliance gap audit &amp; onboarding inquiries captured via <code>/pricing</code>.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={loadingLeads}
+                  onClick={() => {
+                    setLoadingLeads(true);
+                    setLeadsError(null);
+                    fetchComplianceLeads(session.token)
+                      .then(setLeads)
+                      .catch((err) =>
+                        setLeadsError(err instanceof Error ? err.message : 'Unable to refresh leads.'),
+                      )
+                      .finally(() => setLoadingLeads(false));
+                  }}
+                >
+                  {loadingLeads ? 'Refreshing…' : 'Refresh'}
+                </button>
+                <button
+                  id="btn-export-leads-csv"
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={leads.length === 0}
+                  onClick={() => {
+                    const escape = (v: string) =>
+                      /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+                    const header =
+                      'createdAt,fullName,companyName,workEmail,batteryCategory,annualVolume,planInterest,status,notes';
+                    const rows = leads.map((l) =>
+                      [
+                        l.createdAt,
+                        l.fullName,
+                        l.companyName,
+                        l.workEmail,
+                        l.batteryCategory,
+                        l.annualVolume,
+                        l.planInterest,
+                        l.status,
+                        l.notes,
+                      ]
+                        .map((c) => escape(String(c ?? '')))
+                        .join(','),
+                    );
+                    const blob = new Blob([[header, ...rows].join('\r\n')], {
+                      type: 'text/csv;charset=utf-8',
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `avizaa-dpp-leads-${new Date().toISOString().slice(0, 10)}.csv`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                  }}
+                >
+                  Export Leads CSV ↓
+                </button>
+              </div>
+            </div>
+
+            {leadsError && <div className="alert-error" style={{ marginTop: 12 }}>{leadsError}</div>}
+
+            {loadingLeads ? (
+              <p style={{ color: 'var(--text-secondary)', marginTop: 14 }}>Loading audit leads…</p>
+            ) : leads.length === 0 ? (
+              <div style={{ marginTop: 14, color: 'var(--text-secondary)' }}>
+                No inbound audit requests yet. Share{' '}
+                <a
+                  href="/pricing"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing');
+                  }}
+                >
+                  /pricing
+                </a>{' '}
+                with battery brands and importers to start capturing EU Feb 2027 compliance leads.
+              </div>
+            ) : (
+              <div className="table-scroll-wrap" style={{ marginTop: 14 }}>
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>Submitted</th>
+                      <th>Contact</th>
+                      <th>Company</th>
+                      <th>Category &amp; Volume</th>
+                      <th>Plan Interest</th>
+                      <th>Notes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leads.map((lead) => (
+                      <tr key={lead.id}>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+                          {lead.createdAt.slice(0, 16).replace('T', ' ')}
+                        </td>
+                        <td>
+                          <strong>{lead.fullName}</strong>
+                          <div style={{ fontSize: '0.8rem' }}>
+                            <a href={`mailto:${lead.workEmail}`}>{lead.workEmail}</a>
+                          </div>
+                        </td>
+                        <td>{lead.companyName}</td>
+                        <td>
+                          <span className="badge badge--li">{lead.batteryCategory}</span>
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                            {lead.annualVolume}
+                          </div>
+                        </td>
+                        <td>
+                          <span className="badge badge--public">{lead.planInterest}</span>
+                        </td>
+                        <td style={{ maxWidth: 260, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          {lead.notes || '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </main>
   );

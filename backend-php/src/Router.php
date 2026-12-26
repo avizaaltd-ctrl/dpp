@@ -118,6 +118,90 @@ final class Router
             return $this->json(200, ['passports' => $demos]);
         }
 
+        // 2b. Commercial Lead Capture (Free Feb 2027 Compliance Gap Audit / Onboarding)
+        if ($method === 'POST' && $path === '/api/v1/public/leads') {
+            $fullName = trim((string) ($body['fullName'] ?? ''));
+            $companyName = trim((string) ($body['companyName'] ?? ''));
+            $workEmail = strtolower(trim((string) ($body['workEmail'] ?? '')));
+            $category = trim((string) ($body['batteryCategory'] ?? 'LMT'));
+            $volume = trim((string) ($body['annualVolume'] ?? '1,000 - 10,000'));
+            $plan = trim((string) ($body['planInterest'] ?? 'Pro (£499/mo)'));
+            $notes = trim((string) ($body['notes'] ?? ''));
+
+            if (strlen($fullName) < 2 || strlen($companyName) < 2 || !filter_var($workEmail, FILTER_VALIDATE_EMAIL)) {
+                return $this->json(400, [
+                    'error' => 'VALIDATION_ERROR',
+                    'message' => 'Provide your full name, company name, and a valid work email address.',
+                ]);
+            }
+
+            $this->db->ensureLeadsTable();
+            $leadId = Security::uuidV4();
+            $stmt = $this->db->pdo->prepare(
+                'INSERT INTO compliance_leads (id, full_name, company_name, work_email, battery_category, annual_volume, plan_interest, notes, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            );
+            $stmt->execute([
+                $leadId,
+                substr($fullName, 0, 160),
+                substr($companyName, 0, 200),
+                substr($workEmail, 0, 255),
+                substr($category, 0, 64),
+                substr($volume, 0, 64),
+                substr($plan, 0, 64),
+                $notes !== '' ? substr($notes, 0, 2000) : null,
+                'NEW',
+            ]);
+
+            return $this->json(201, [
+                'leadId' => $leadId,
+                'status' => 'RECEIVED',
+                'message' => 'Thank you! Avizaa compliance onboarding has received your request and will send your EU Feb 2027 Gap Audit within 24 hours.',
+            ]);
+        }
+
+        if ($method === 'GET' && $path === '/api/v1/leads') {
+            $err = $this->requireRoles($auth, ['TENANT_ADMIN']);
+            if ($err !== null) {
+                return $err;
+            }
+            $this->db->ensureLeadsTable();
+            $rows = $this->db->pdo
+                ->query('SELECT * FROM compliance_leads ORDER BY created_at DESC LIMIT 100')
+                ->fetchAll();
+            $leads = array_map(static fn (array $r): array => [
+                'id' => (string) $r['id'],
+                'fullName' => (string) $r['full_name'],
+                'companyName' => (string) $r['company_name'],
+                'workEmail' => (string) $r['work_email'],
+                'batteryCategory' => (string) $r['battery_category'],
+                'annualVolume' => (string) $r['annual_volume'],
+                'planInterest' => (string) $r['plan_interest'],
+                'notes' => $r['notes'] !== null ? (string) $r['notes'] : '',
+                'status' => (string) $r['status'],
+                'createdAt' => (string) $r['created_at'],
+            ], $rows);
+            return $this->json(200, ['leads' => $leads]);
+        }
+
+        // 2c. Bulk CSV / Sequential Serial Batch Minting
+        if ($method === 'POST' && $path === '/api/v1/passports/batch-mint') {
+            $err = $this->requireTenantRoles($auth, ['TENANT_ADMIN', 'TENANT_EDITOR']);
+            if ($err !== null) {
+                return $err;
+            }
+            return $this->handleBatchMint($body, $auth);
+        }
+
+        // 2d. Print-Ready QR Code ZIP + Manifest CSV Download
+        if ($method === 'POST' && $path === '/api/v1/passports/batch-qr-zip') {
+            $err = $this->requireTenantRoles($auth, ['TENANT_ADMIN', 'TENANT_EDITOR']);
+            if ($err !== null) {
+                return $err;
+            }
+            return $this->handleBatchQrZip($body, $auth);
+        }
+
         // 3. Auth Endpoints
         if ($method === 'POST' && $path === '/api/v1/auth/register-tenant') {
             $slug = strtolower(trim((string) ($body['tenantSlug'] ?? '')));
@@ -671,6 +755,258 @@ final class Router
             $fields[] = ['pointNumber' => 71, 'value' => $body['stateOfCharge'], 'source' => 'BMS_SYNC'];
         }
         return $fields;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $auth
+     * @return array{status:int,headers:array<string,string>,body:string}
+     */
+    private function handleBatchMint(array $body, array $auth): array
+    {
+        $tenantId = (string) $auth['tenantId'];
+        $gtin = isset($body['gtin']) ? trim((string) $body['gtin']) : '';
+        $modelCode = isset($body['modelCode']) ? trim((string) $body['modelCode']) : '';
+        $modelName = isset($body['modelName']) ? trim((string) $body['modelName']) : '';
+        $category = isset($body['batteryCategory']) ? trim((string) $body['batteryCategory']) : '';
+        $capacityKwh = isset($body['capacityKwh']) ? (float) $body['capacityKwh'] : 0.0;
+        $isRechargeable = !isset($body['isRechargeable']) || (bool) $body['isRechargeable'];
+        $isStationaryBess = !empty($body['isStationaryBess']);
+        $hasBms = !isset($body['hasBms']) || (bool) $body['hasBms'];
+        $batteryStatus = isset($body['batteryStatus']) && in_array($body['batteryStatus'], ['original', 'repurposed', 'reused', 'remanufactured', 'waste'], true)
+            ? (string) $body['batteryStatus']
+            : 'original';
+        $isPublished = !isset($body['isPublished']) || (bool) $body['isPublished'];
+        $templateFields = [];
+
+        if (!empty($body['templatePassportId'])) {
+            $tpl = $this->repo->findByIdForTenant($tenantId, (string) $body['templatePassportId']);
+            if ($tpl === null) {
+                return $this->json(404, ['error' => 'NOT_FOUND', 'message' => 'Template passport not found for this tenant.']);
+            }
+            if ($gtin === '') {
+                $gtin = (string) $tpl['gtin'];
+            }
+            if ($modelCode === '') {
+                $modelCode = (string) $tpl['modelCode'];
+            }
+            if ($modelName === '') {
+                $modelName = (string) $tpl['modelName'];
+            }
+            if ($category === '') {
+                $category = (string) $tpl['batteryCategory'];
+            }
+            if ($capacityKwh <= 0.0) {
+                $capacityKwh = (float) $tpl['capacityKwh'];
+            }
+            if (!isset($body['isRechargeable'])) {
+                $isRechargeable = (bool) $tpl['isRechargeable'];
+            }
+            if (!isset($body['isStationaryBess'])) {
+                $isStationaryBess = (bool) $tpl['isStationaryBess'];
+            }
+            if (!isset($body['hasBms'])) {
+                $hasBms = (bool) $tpl['hasBms'];
+            }
+            foreach ($this->repo->getAllFieldsForTenant($tenantId, (string) $tpl['id']) as $f) {
+                if (!in_array((int) $f['pointNumber'], [1, 6, 7, 67], true)) {
+                    $templateFields[] = [
+                        'pointNumber' => (int) $f['pointNumber'],
+                        'fieldKey' => $f['fieldKey'],
+                        'value' => $f['value'],
+                        'unit' => $f['unit'],
+                        'documentUrl' => $f['documentUrl'],
+                        'integritySha256' => $f['integritySha256'],
+                        'accessTier' => $f['accessTier'],
+                        'source' => 'MANUAL',
+                    ];
+                }
+            }
+        }
+
+        if ($gtin === '' || $modelCode === '' || $modelName === '' || $category === '' || $capacityKwh <= 0.0) {
+            return $this->json(400, [
+                'error' => 'VALIDATION_ERROR',
+                'message' => 'Select a templatePassportId or provide gtin, modelCode, modelName, batteryCategory, and capacityKwh.',
+            ]);
+        }
+
+        $scope = Catalog::validateBatteryScope($category, $capacityKwh);
+        if (!$scope['valid']) {
+            return $this->json(422, ['error' => 'OUT_OF_REGULATORY_SCOPE', 'message' => $scope['reason']]);
+        }
+
+        // Parse pairs from CSV text or sequential range
+        $pairs = [];
+        $csvRaw = isset($body['serialsCsv']) ? trim((string) $body['serialsCsv']) : '';
+        if ($csvRaw !== '') {
+            $fallbackBatch = trim((string) ($body['defaultBatchLot'] ?? $body['batchLot'] ?? 'BATCH2027'));
+            foreach (preg_split('/\r?\n/', $csvRaw) ?: [] as $rawLine) {
+                $line = trim($rawLine);
+                if ($line === '') {
+                    continue;
+                }
+                $lower = strtolower($line);
+                if (str_starts_with($lower, 'serial') || str_starts_with($lower, 'batch')) {
+                    continue;
+                }
+                $cols = array_map(
+                    static fn (string $s): string => trim($s, " \t\"'"),
+                    preg_split('/[,;\t]+/', $line) ?: []
+                );
+                if (count($cols) >= 2 && $cols[0] !== '' && $cols[1] !== '') {
+                    $pairs[] = ['batchLot' => $cols[0], 'serialNumber' => $cols[1]];
+                } elseif (!empty($cols[0])) {
+                    $pairs[] = ['batchLot' => $fallbackBatch, 'serialNumber' => $cols[0]];
+                }
+                if (count($pairs) >= 500) {
+                    break;
+                }
+            }
+        } elseif (!empty($body['count']) && (int) $body['count'] > 0) {
+            $count = min(500, max(1, (int) $body['count']));
+            $batch = trim((string) ($body['batchLot'] ?? $body['defaultBatchLot'] ?? 'BATCH2027'));
+            $prefix = (string) ($body['serialPrefix'] ?? 'SN');
+            $start = max(0, (int) ($body['startNumber'] ?? 1));
+            $padWidth = min(12, max(1, (int) ($body['padWidth'] ?? 6)));
+            for ($i = 0; $i < $count; $i++) {
+                $num = str_pad((string) ($start + $i), $padWidth, '0', STR_PAD_LEFT);
+                $pairs[] = ['batchLot' => $batch, 'serialNumber' => $prefix . $num];
+            }
+        }
+
+        if (count($pairs) === 0) {
+            return $this->json(400, [
+                'error' => 'EMPTY_BATCH',
+                'message' => 'Provide serialsCsv lines or a sequential range (batchLot, serialPrefix, startNumber, count).',
+            ]);
+        }
+
+        $minted = [];
+        $skippedDuplicates = [];
+        $invalidRows = [];
+
+        foreach ($pairs as $pair) {
+            $gs1Check = Security::validateGs1Segments($gtin, $pair['batchLot'], $pair['serialNumber']);
+            if (!$gs1Check['valid']) {
+                $invalidRows[] = [
+                    'row' => "{$pair['batchLot']},{$pair['serialNumber']}",
+                    'reason' => $gs1Check['message'] ?? 'Invalid GS1 segment',
+                ];
+                continue;
+            }
+            $existing = $this->repo->findByGs1ForTenant($tenantId, $gtin, $pair['batchLot'], $pair['serialNumber']);
+            if ($existing !== null) {
+                $skippedDuplicates[] = "{$pair['batchLot']}/{$pair['serialNumber']}";
+                continue;
+            }
+            $created = $this->repo->createPassportWithFields([
+                'tenantId' => $tenantId,
+                'actorUserId' => $auth['userId'],
+                'gtin' => $gtin,
+                'modelCode' => $modelCode,
+                'modelName' => $modelName,
+                'batteryCategory' => $scope['category'],
+                'capacityKwh' => $capacityKwh,
+                'isRechargeable' => $isRechargeable,
+                'isStationaryBess' => $isStationaryBess,
+                'hasBms' => $hasBms,
+                'batchLot' => $pair['batchLot'],
+                'serialNumber' => $pair['serialNumber'],
+                'batteryStatus' => $batteryStatus,
+                'isPublished' => $isPublished,
+                'fields' => $templateFields,
+            ]);
+            $minted[] = [
+                'id' => $created['id'],
+                'gtin' => $created['gtin'],
+                'batchLot' => $created['batchLot'],
+                'serialNumber' => $created['serialNumber'],
+                'gs1Path' => $created['gs1Path'],
+                'gs1Url' => Security::buildGs1Url($this->env->baseUrl(), (string) $created['gtin'], (string) $created['batchLot'], (string) $created['serialNumber']),
+            ];
+        }
+
+        $this->repo->recordAuditLog([
+            'tenantId' => $tenantId,
+            'passportId' => $minted[0]['id'] ?? null,
+            'actorUserId' => $auth['userId'],
+            'actorTier' => $auth['accessTier'],
+            'action' => 'BATCH_MINTED',
+            'metadata' => [
+                'gtin' => $gtin,
+                'createdCount' => count($minted),
+                'skippedCount' => count($skippedDuplicates),
+                'invalidCount' => count($invalidRows),
+            ],
+        ]);
+
+        return $this->json(201, [
+            'modelName' => $modelName,
+            'gtin' => $gtin,
+            'createdCount' => count($minted),
+            'skippedCount' => count($skippedDuplicates),
+            'invalidCount' => count($invalidRows),
+            'skippedDuplicates' => $skippedDuplicates,
+            'invalidRows' => $invalidRows,
+            'passports' => $minted,
+        ]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $auth
+     * @return array{status:int,headers:array<string,string>,body:string}
+     */
+    private function handleBatchQrZip(array $body, array $auth): array
+    {
+        $tenantId = (string) $auth['tenantId'];
+        $all = $this->repo->listByTenant($tenantId);
+        $ids = is_array($body['passportIds'] ?? null) ? array_map('strval', $body['passportIds']) : null;
+        $batchFilter = isset($body['batchLot']) ? trim((string) $body['batchLot']) : '';
+
+        if ($ids !== null && count($ids) > 0) {
+            $selected = array_values(array_filter($all, static fn (array $p): bool => in_array((string) $p['id'], $ids, true)));
+        } elseif ($batchFilter !== '') {
+            $selected = array_values(array_filter($all, static fn (array $p): bool => (string) $p['batchLot'] === $batchFilter));
+        } else {
+            $selected = array_slice($all, 0, 100);
+        }
+
+        if (count($selected) === 0) {
+            return $this->json(404, ['error' => 'NOT_FOUND', 'message' => 'No matching tenant passports found for QR ZIP export.']);
+        }
+
+        $entries = [];
+        $manifestFp = fopen('php://temp', 'r+');
+        if ($manifestFp === false) {
+            return $this->json(500, ['error' => 'INTERNAL_ERROR', 'message' => 'Failed to create ZIP manifest buffer.']);
+        }
+        fputcsv($manifestFp, ['modelName', 'gtin', 'batchLot', 'serialNumber', 'gs1DigitalLink', 'qrFile']);
+
+        foreach ($selected as $p) {
+            $gs1Url = Security::buildGs1Url($this->env->baseUrl(), (string) $p['gtin'], (string) $p['batchLot'], (string) $p['serialNumber']);
+            $svg = QrGenerator::renderSvg($gs1Url, 320);
+            $qrFile = sprintf('qr/%s_%s_%s.svg', $p['gtin'], $p['batchLot'], $p['serialNumber']);
+            $entries[] = ['name' => $qrFile, 'data' => $svg];
+            fputcsv($manifestFp, [$p['modelName'], $p['gtin'], $p['batchLot'], $p['serialNumber'], $gs1Url, $qrFile]);
+        }
+
+        rewind($manifestFp);
+        $manifestCsv = (string) stream_get_contents($manifestFp);
+        fclose($manifestFp);
+        array_unshift($entries, ['name' => 'manifest.csv', 'data' => $manifestCsv]);
+
+        $zipBytes = ZipBuilder::build($entries);
+        $count = count($selected);
+        return [
+            'status' => 200,
+            'headers' => [
+                'Content-Type' => 'application/zip',
+                'Content-Disposition' => "attachment; filename=\"avizaa-qr-batch-{$count}.zip\"",
+            ],
+            'body' => $zipBytes,
+        ];
     }
 
     /**

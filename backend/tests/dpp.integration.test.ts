@@ -493,4 +493,130 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(pt62?.source).toBe('BMS_SYNC');
     expect(pt68?.value).toBe(120);
   });
+
+  it('mints bulk factory serial batches (range + CSV), skips duplicates, enforces tenant isolation, and exports print-ready QR ZIP', async () => {
+    const listA = await request(app)
+      .get('/api/v1/passports')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const templateId = listA.body.passports[0].id;
+
+    // Cross-tenant template clone must be blocked (404)
+    const crossClone = await request(app)
+      .post('/api/v1/passports/batch-mint')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        templatePassportId: templateId,
+        batchLot: 'HACKLOT',
+        serialPrefix: 'X',
+        startNumber: 1,
+        count: 2,
+      });
+    expect(crossClone.status).toBe(404);
+
+    // 1. Sequential range batch mint (3 units)
+    const rangeRes = await request(app)
+      .post('/api/v1/passports/batch-mint')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        templatePassportId: templateId,
+        batchLot: 'LOT2027Z',
+        serialPrefix: 'FAC',
+        startNumber: 10,
+        padWidth: 4,
+        count: 3,
+      });
+    expect(rangeRes.status).toBe(201);
+    expect(rangeRes.body.createdCount).toBe(3);
+    expect(rangeRes.body.skippedCount).toBe(0);
+    expect(rangeRes.body.passports.map((p: { serialNumber: string }) => p.serialNumber)).toEqual([
+      'FAC0010',
+      'FAC0011',
+      'FAC0012',
+    ]);
+
+    // 2. CSV batch mint with 1 duplicate (FAC0010) and 1 new unit (CSV9001)
+    const csvRes = await request(app)
+      .post('/api/v1/passports/batch-mint')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        templatePassportId: templateId,
+        serialsCsv: 'batchLot,serialNumber\nLOT2027Z,FAC0010\nLOT2027Z,CSV9001\n',
+      });
+    expect(csvRes.status).toBe(201);
+    expect(csvRes.body.createdCount).toBe(1);
+    expect(csvRes.body.skippedCount).toBe(1);
+    expect(csvRes.body.passports[0].serialNumber).toBe('CSV9001');
+
+    // 3. Export Print-Ready QR ZIP for the minted IDs
+    const mintedIds = [
+      ...rangeRes.body.passports.map((p: { id: string }) => p.id),
+      csvRes.body.passports[0].id,
+    ];
+    const zipRes = await request(app)
+      .post('/api/v1/passports/batch-qr-zip')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      })
+      .send({ passportIds: mintedIds });
+
+    expect(zipRes.status).toBe(200);
+    expect(zipRes.headers['content-type']).toContain('application/zip');
+    expect(Buffer.isBuffer(zipRes.body)).toBe(true);
+    // PKZIP local file header magic bytes: PK\x03\x04
+    expect(zipRes.body.subarray(0, 4).toString('binary')).toBe('PK\x03\x04');
+    const zipText = zipRes.body.toString('utf8');
+    expect(zipText).toContain('manifest.csv');
+    expect(zipText).toContain('FAC0010');
+    expect(zipText).toContain('CSV9001');
+    expect(zipText).toContain('<svg');
+
+    // Cross-tenant QR ZIP export must return 404
+    const crossZip = await request(app)
+      .post('/api/v1/passports/batch-qr-zip')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({ passportIds: mintedIds });
+    expect(crossZip.status).toBe(404);
+  });
+
+  it('captures public compliance audit leads and restricts GET /api/v1/leads to TENANT_ADMIN', async () => {
+    const submitRes = await request(app)
+      .post('/api/v1/public/leads')
+      .send({
+        fullName: 'Elena Lindholm',
+        companyName: 'Nordic E-Bike GmbH',
+        workEmail: 'elena@nordicebike.de',
+        batteryCategory: 'LMT',
+        annualVolume: '1,000 - 10,000',
+        planInterest: 'Pro (£499/mo)',
+        notes: 'Need 48h onboarding for 4 e-bike battery packs.',
+      });
+    expect(submitRes.status).toBe(201);
+    expect(submitRes.body.status).toBe('RECEIVED');
+    expect(submitRes.body.leadId).toBeTruthy();
+
+    // Unauthenticated & non-admin (REPAIRER) cannot read leads inbox
+    const unauthLeads = await request(app).get('/api/v1/leads');
+    expect(unauthLeads.status).toBe(401);
+
+    const repairerLeads = await request(app)
+      .get('/api/v1/leads')
+      .set('Authorization', `Bearer ${repairerToken}`);
+    expect(repairerLeads.status).toBe(403);
+
+    // TENANT_ADMIN reads captured lead cleanly
+    const adminLeads = await request(app)
+      .get('/api/v1/leads')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminLeads.status).toBe(200);
+    const matched = adminLeads.body.leads.find(
+      (l: { workEmail: string }) => l.workEmail === 'elena@nordicebike.de',
+    );
+    expect(matched).toBeDefined();
+    expect(matched.companyName).toBe('Nordic E-Bike GmbH');
+    expect(matched.planInterest).toBe('Pro (£499/mo)');
+  });
 });

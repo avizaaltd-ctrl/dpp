@@ -9,6 +9,7 @@ import { PassportRepository } from './db/repositories/passportRepository.js';
 import { UserRepository } from './db/repositories/userRepository.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createBatchAndLeadsRouter } from './routes/batchAndLeads.routes.js';
 import { createBmsRouter } from './routes/bms.routes.js';
 import { createChatRouter } from './routes/chat.routes.js';
 import { createExtractionRouter } from './routes/extraction.routes.js';
@@ -64,6 +65,7 @@ export function createApp(deps: AppDependencies): Express {
 
   // REST API v1
   app.use('/api/v1/auth', createAuthRouter(userRepo, env));
+  app.use('/api/v1', createBatchAndLeadsRouter(db, passportRepo, env));
   app.use('/api/v1', createPassportsRouter(passportRepo, env));
   app.use('/api/v1', createBmsRouter(passportRepo, env));
   app.use('/api/v1', createExtractionRouter(passportRepo, llmClient, env));
@@ -76,7 +78,7 @@ export function createApp(deps: AppDependencies): Express {
   const frontendDist = path.resolve(env.FRONTEND_DIST_PATH);
   if (fs.existsSync(frontendDist)) {
     app.use(express.static(frontendDist));
-    app.get(['/', '/portal'], (_req, res) => {
+    app.get(['/', '/portal', '/pricing'], (_req, res) => {
       res.sendFile(path.join(frontendDist, 'index.html'));
     });
   }

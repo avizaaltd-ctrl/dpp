@@ -254,6 +254,22 @@ export async function initializeDatabase(db: DbClient): Promise<void> {
     });
   }
 
+  if (!(await db.schema.hasTable('compliance_leads'))) {
+    await db.schema.createTable('compliance_leads', (t) => {
+      t.specificType('id', 'CHAR(36)').primary();
+      t.string('full_name', 160).notNullable();
+      t.string('company_name', 200).notNullable();
+      t.string('work_email', 255).notNullable();
+      t.string('battery_category', 64).notNullable();
+      t.string('annual_volume', 64).notNullable();
+      t.string('plan_interest', 64).notNullable();
+      t.text('notes').nullable();
+      t.string('status', 32).notNullable().defaultTo('NEW');
+      t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
+      t.index(['created_at'], 'idx_leads_created');
+    });
+  }
+
   // Upsert all 72 catalog rows idempotently
   const existingRows = await db('data_point_catalog').select('point_number');
   const existingSet = new Set(existingRows.map((r: { point_number: number }) => r.point_number));

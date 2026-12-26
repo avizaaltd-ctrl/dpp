@@ -184,6 +184,34 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
         )}
       </section>
 
+      <section className="commercial-cta-banner" aria-label="EU Battery Passport commercial onboarding">
+        <div>
+          <span className="badge badge--public">18 Feb 2027 EU Mandate</span>
+          <h3>Selling EV, LMT, or Industrial (&gt; 2 kWh) batteries into the EU?</h3>
+          <p>
+            Launch compliant GS1 Digital Link passports, bulk QR label ZIPs, and live BMS tracking in 48 hours —
+            starting at £199/month.
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button
+            id="btn-directory-free-audit"
+            type="button"
+            className="btn btn-primary"
+            onClick={() => onNavigate('/pricing')}
+          >
+            Get Free Feb 2027 Gap Audit →
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onNavigate('/portal')}
+          >
+            Manufacturer Portal
+          </button>
+        </div>
+      </section>
+
       {showScanner && (
         <ScannerModal
           onClose={() => setShowScanner(false)}

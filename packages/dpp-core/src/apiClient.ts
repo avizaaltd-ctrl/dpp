@@ -2,12 +2,18 @@ import { buildGs1Path, parseGs1DigitalLink } from './gs1.js';
 import type {
   AccessTier,
   AuthSession,
+  BatchMintRequest,
+  BatchMintResponse,
+  BatchQrZipRequest,
   BatteryCategory,
   BmsTelemetryPayload,
   BmsTelemetryResponse,
   CatalogDataPoint,
   ChatTurn,
   ComplianceGapReport,
+  ComplianceLeadInput,
+  ComplianceLeadRecord,
+  ComplianceLeadResponse,
   CreatePassportInput,
   PassportField,
   PdfExtractionResponse,
@@ -383,6 +389,80 @@ export class AvizaaDppClient {
       citedPoints: number[];
       fallbackMode: boolean;
     };
+  }
+
+  async batchMintPassports(
+    payload: BatchMintRequest,
+    token?: string,
+  ): Promise<BatchMintResponse> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/passports/batch-mint'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Batch passport minting failed.'));
+    }
+    return (await res.json()) as BatchMintResponse;
+  }
+
+  async exportBatchQrZipBlob(
+    payload: BatchQrZipRequest,
+    token?: string,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/passports/batch-qr-zip'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Failed to generate QR ZIP archive.'));
+    }
+    const disposition = res.headers.get('content-disposition') ?? '';
+    const match = disposition.match(/filename="([^"]+)"/i);
+    return {
+      blob: await res.blob(),
+      filename: match?.[1] ?? 'avizaa-qr-batch.zip',
+    };
+  }
+
+  async submitComplianceLead(payload: ComplianceLeadInput): Promise<ComplianceLeadResponse> {
+    const res = await this.fetchImpl(this.url('/api/v1/public/leads'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to submit compliance audit request.'));
+    }
+    return (await res.json()) as ComplianceLeadResponse;
+  }
+
+  async fetchComplianceLeads(token?: string): Promise<ComplianceLeadRecord[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/leads'), {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load compliance audit leads.'));
+    }
+    const data = (await res.json()) as { leads: ComplianceLeadRecord[] };
+    return data.leads;
   }
 }
 

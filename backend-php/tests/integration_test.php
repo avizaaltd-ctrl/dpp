@@ -260,5 +260,93 @@ assertTrue(
     'Repair & Disposal AI Chat responds gracefully in fallback mode without leaking Tier 2 fields'
 );
 
+// 13. Bulk Factory Batch Minting (Range + CSV + Duplicate skip) & Print-Ready QR ZIP
+$crossBatch = $router->handle('POST', '/api/v1/passports/batch-mint', ['authorization' => "Bearer $tokenB"], [], [
+    'templatePassportId' => $passportId,
+    'batchLot' => 'HACKLOT',
+    'serialPrefix' => 'X',
+    'startNumber' => 1,
+    'count' => 2,
+]);
+assertTrue($crossBatch['status'] === 404, 'Tenant B cannot batch-mint from Tenant A template passport');
+
+$rangeRes = $router->handle('POST', '/api/v1/passports/batch-mint', ['authorization' => "Bearer $tokenA"], [], [
+    'templatePassportId' => $passportId,
+    'batchLot' => 'LOT2027Z',
+    'serialPrefix' => 'FAC',
+    'startNumber' => 10,
+    'padWidth' => 4,
+    'count' => 3,
+]);
+$rangeBody = json_decode($rangeRes['body'], true);
+assertTrue(
+    $rangeRes['status'] === 201
+    && ($rangeBody['createdCount'] ?? 0) === 3
+    && ($rangeBody['passports'][0]['serialNumber'] ?? '') === 'FAC0010'
+    && ($rangeBody['passports'][2]['serialNumber'] ?? '') === 'FAC0012',
+    'Batch mint sequential range creates 3 GS1 passports cloning template fields'
+);
+
+$csvBatchRes = $router->handle('POST', '/api/v1/passports/batch-mint', ['authorization' => "Bearer $tokenA"], [], [
+    'templatePassportId' => $passportId,
+    'serialsCsv' => "batchLot,serialNumber\nLOT2027Z,FAC0010\nLOT2027Z,CSV9001\n",
+]);
+$csvBatchBody = json_decode($csvBatchRes['body'], true);
+assertTrue(
+    $csvBatchRes['status'] === 201
+    && ($csvBatchBody['createdCount'] ?? 0) === 1
+    && ($csvBatchBody['skippedCount'] ?? 0) === 1
+    && ($csvBatchBody['passports'][0]['serialNumber'] ?? '') === 'CSV9001',
+    'Batch mint CSV skips existing duplicate and mints new serial cleanly'
+);
+
+$mintedIds = array_map(static fn (array $p): string => (string) $p['id'], $rangeBody['passports'] ?? []);
+$mintedIds[] = (string) ($csvBatchBody['passports'][0]['id'] ?? '');
+$zipRes = $router->handle('POST', '/api/v1/passports/batch-qr-zip', ['authorization' => "Bearer $tokenA"], [], [
+    'passportIds' => $mintedIds,
+]);
+assertTrue(
+    $zipRes['status'] === 200
+    && str_contains($zipRes['headers']['Content-Type'] ?? '', 'application/zip')
+    && str_starts_with($zipRes['body'], "PK\x03\x04")
+    && str_contains($zipRes['body'], 'manifest.csv')
+    && str_contains($zipRes['body'], 'FAC0010')
+    && str_contains($zipRes['body'], '<svg'),
+    'Pure-PHP QR ZIP exporter produces valid PKZIP archive with manifest.csv and SVG QR labels'
+);
+
+$crossZip = $router->handle('POST', '/api/v1/passports/batch-qr-zip', ['authorization' => "Bearer $tokenB"], [], [
+    'passportIds' => $mintedIds,
+]);
+assertTrue($crossZip['status'] === 404, 'Tenant B cannot export QR ZIP for Tenant A passports');
+
+// 14. Public Compliance Audit Lead Capture & TENANT_ADMIN Inbox RBAC
+$leadRes = $router->handle('POST', '/api/v1/public/leads', [], [], [
+    'fullName' => 'Elena Lindholm',
+    'companyName' => 'Nordic E-Bike GmbH',
+    'workEmail' => 'elena@nordicebike.de',
+    'batteryCategory' => 'LMT',
+    'annualVolume' => '1,000 - 10,000',
+    'planInterest' => 'Pro (£499/mo)',
+    'notes' => 'Need 48h onboarding for 4 e-bike battery packs.',
+]);
+$leadBody = json_decode($leadRes['body'], true);
+assertTrue(
+    $leadRes['status'] === 201 && ($leadBody['status'] ?? '') === 'RECEIVED' && !empty($leadBody['leadId']),
+    'Public compliance audit lead capture accepts unauthenticated requests and persists lead'
+);
+
+$repairerLeads = $router->handle('GET', '/api/v1/leads', ['authorization' => "Bearer $tokenRep"]);
+assertTrue($repairerLeads['status'] === 403, 'Non-admin (REPAIRER) is blocked with 403 from GET /api/v1/leads');
+
+$adminLeads = $router->handle('GET', '/api/v1/leads', ['authorization' => "Bearer $tokenA"]);
+$adminLeadsBody = json_decode($adminLeads['body'], true);
+assertTrue(
+    $adminLeads['status'] === 200
+    && count($adminLeadsBody['leads'] ?? []) >= 1
+    && ($adminLeadsBody['leads'][0]['workEmail'] ?? '') === 'elena@nordicebike.de',
+    'TENANT_ADMIN retrieves captured compliance audit leads from GET /api/v1/leads'
+);
+
 echo "\nSummary: $passed passed, $failed failed.\n";
 exit($failed > 0 ? 1 : 0);

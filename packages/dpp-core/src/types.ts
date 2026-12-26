@@ -250,3 +250,79 @@ export interface CreatePassportInput {
   isPublished: boolean;
   fields: UpsertFieldPayload[];
 }
+
+export interface BatchMintRequest {
+  templatePassportId?: string;
+  gtin?: string;
+  modelCode?: string;
+  modelName?: string;
+  batteryCategory?: BatteryCategory | string;
+  capacityKwh?: number;
+  isRechargeable?: boolean;
+  isStationaryBess?: boolean;
+  hasBms?: boolean;
+  batteryStatus?: BatteryStatus;
+  isPublished?: boolean;
+  serialsCsv?: string;
+  defaultBatchLot?: string;
+  batchLot?: string;
+  serialPrefix?: string;
+  startNumber?: number;
+  padWidth?: number;
+  count?: number;
+}
+
+export interface BatchMintedPassportItem {
+  id: string;
+  gtin: string;
+  batchLot: string;
+  serialNumber: string;
+  gs1Path: string;
+  gs1Url: string;
+}
+
+export interface BatchMintResponse {
+  modelName: string;
+  gtin: string;
+  createdCount: number;
+  skippedCount: number;
+  invalidCount: number;
+  skippedDuplicates: string[];
+  invalidRows: Array<{ row: string; reason: string }>;
+  passports: BatchMintedPassportItem[];
+}
+
+export interface BatchQrZipRequest {
+  passportIds?: string[];
+  batchLot?: string;
+}
+
+export interface ComplianceLeadInput {
+  fullName: string;
+  companyName: string;
+  workEmail: string;
+  batteryCategory: string;
+  annualVolume: string;
+  planInterest: string;
+  notes?: string;
+}
+
+export interface ComplianceLeadResponse {
+  leadId: string;
+  status: string;
+  message: string;
+}
+
+export interface ComplianceLeadRecord {
+  id: string;
+  fullName: string;
+  companyName: string;
+  workEmail: string;
+  batteryCategory: string;
+  annualVolume: string;
+  planInterest: string;
+  notes: string;
+  status: string;
+  createdAt: string;
+}
+

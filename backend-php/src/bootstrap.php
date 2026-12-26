@@ -10,6 +10,7 @@ require_once __DIR__ . '/Catalog.php';
 require_once __DIR__ . '/GapReport.php';
 require_once __DIR__ . '/ReportExporter.php';
 require_once __DIR__ . '/QrGenerator.php';
+require_once __DIR__ . '/ZipBuilder.php';
 require_once __DIR__ . '/LlmClient.php';
 require_once __DIR__ . '/PassportRepo.php';
 require_once __DIR__ . '/Router.php';

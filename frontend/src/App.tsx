@@ -4,9 +4,11 @@ import { LoginModal } from './components/LoginModal';
 import { DirectoryPage } from './pages/DirectoryPage';
 import { ManufacturerPortalPage } from './pages/ManufacturerPortalPage';
 import { PassportPage } from './pages/PassportPage';
+import { PricingPage } from './pages/PricingPage';
 
 const GS1_PATH_REGEX = /^\/01\/([^/]+)\/10\/([^/]+)\/21\/([^/]+)\/?$/;
 const PORTAL_PATH_REGEX = /^\/portal\/?$/;
+const PRICING_PATH_REGEX = /^\/pricing\/?$/;
 const SESSION_STORAGE_KEY = 'avizaa_dpp_session';
 
 function loadStoredSession(): AuthSession | null {
@@ -51,6 +53,7 @@ export function App() {
 
   const gs1Match = pathname.match(GS1_PATH_REGEX);
   const isPortal = PORTAL_PATH_REGEX.test(pathname);
+  const isPricing = PRICING_PATH_REGEX.test(pathname);
   const activeTier = session?.user.accessTier ?? 'PUBLIC';
   const tierChipClass =
     activeTier === 'AUTHORITIES'
@@ -84,7 +87,7 @@ export function App() {
             <nav className="topbar-nav" aria-label="Primary">
               <a
                 href="/"
-                className={`nav-link ${!isPortal && !gs1Match ? 'nav-link--active' : ''}`}
+                className={`nav-link ${!isPortal && !isPricing && !gs1Match ? 'nav-link--active' : ''}`}
                 onClick={(e) => {
                   e.preventDefault();
                   navigate('/');
@@ -102,6 +105,17 @@ export function App() {
                 }}
               >
                 Manufacturer Portal
+              </a>
+              <a
+                id="nav-pricing"
+                href="/pricing"
+                className={`nav-link ${isPricing ? 'nav-link--active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/pricing');
+                }}
+              >
+                Pricing &amp; Free Audit
               </a>
             </nav>
           </div>
@@ -141,6 +155,8 @@ export function App() {
             onOpenLogin={() => setShowLogin(true)}
             onNavigate={navigate}
           />
+        ) : isPricing ? (
+          <PricingPage onNavigate={navigate} />
         ) : gs1Match ? (
           <PassportPage
             gtin={decodeURIComponent(gs1Match[1])}
