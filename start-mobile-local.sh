@@ -241,8 +241,7 @@ case "${1:-}" in
       exit 1
     fi
 
-    echo ">>> Opening iOS Simulator (zero code-signing required)..."
-    open -a Simulator || true
+    SIM_APP="$(xcode-select -p)/Applications/Simulator.app"
 
     # Boot the first available iPhone simulator if none is booted yet
     BOOTED_UDID="$(xcrun simctl list devices booted | grep -Eo '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -n 1 || true)"
@@ -256,7 +255,14 @@ case "${1:-}" in
       echo ">>> Booting iPhone Simulator ($FIRST_IPHONE_UDID)..."
       xcrun simctl boot "$FIRST_IPHONE_UDID" || true
       BOOTED_UDID="$FIRST_IPHONE_UDID"
-      sleep 4
+      sleep 3
+    fi
+
+    echo ">>> Opening iOS Simulator GUI ($BOOTED_UDID)..."
+    if [[ -d "$SIM_APP" ]]; then
+      open "$SIM_APP" --args -CurrentDeviceUDID "$BOOTED_UDID" || true
+    else
+      open -a Simulator --args -CurrentDeviceUDID "$BOOTED_UDID" || true
     fi
 
     cd "$MOBILE_DIR"
