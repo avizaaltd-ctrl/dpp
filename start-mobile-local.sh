@@ -226,6 +226,46 @@ case "${1:-}" in
     fi
     exit 0
     ;;
+  --ios-sim)
+    API_URL="${2:-https://dpp.avizaa.com}"
+    if [[ "$(uname -s)" != "Darwin" ]]; then
+      echo "Error: iOS Simulator requires macOS with Xcode installed."
+      exit 1
+    fi
+    if ! command -v flutter >/dev/null 2>&1; then
+      echo "Run ./start-mobile-local.sh --setup-android first to install portable Flutter into .tools/."
+      exit 1
+    fi
+    if ! command -v xcrun >/dev/null 2>&1; then
+      echo "Error: Xcode Command Line Tools not found. Install Xcode from the Mac App Store first."
+      exit 1
+    fi
+
+    echo ">>> Opening iOS Simulator (zero code-signing required)..."
+    open -a Simulator || true
+
+    # Boot the first available iPhone simulator if none is booted yet
+    BOOTED_UDID="$(xcrun simctl list devices booted | grep -Eo '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | head -n 1 || true)"
+    if [[ -z "$BOOTED_UDID" ]]; then
+      FIRST_IPHONE_UDID="$(xcrun simctl list devices available | grep -i 'iPhone' | grep -Eo '[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}' | tail -n 1 || true)"
+      if [[ -z "$FIRST_IPHONE_UDID" ]]; then
+        echo "Error: No iOS Simulator runtime installed yet."
+        echo "Open Xcode -> Settings -> Components (or Platforms) -> download iOS Simulator runtime."
+        exit 1
+      fi
+      echo ">>> Booting iPhone Simulator ($FIRST_IPHONE_UDID)..."
+      xcrun simctl boot "$FIRST_IPHONE_UDID" || true
+      BOOTED_UDID="$FIRST_IPHONE_UDID"
+      sleep 4
+    fi
+
+    cd "$MOBILE_DIR"
+    flutter pub get
+    echo ""
+    echo "Launching Avizaa DPP on iOS Simulator ($BOOTED_UDID) -> $API_URL ..."
+    echo "Tip: Press Cmd+S inside Simulator to capture crisp App Store screenshots!"
+    exec flutter run -d "$BOOTED_UDID" --dart-define="AVIZAA_API_URL=$API_URL"
+    ;;
 esac
 
 if ! command -v flutter >/dev/null 2>&1; then
