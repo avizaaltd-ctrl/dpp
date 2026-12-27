@@ -259,11 +259,10 @@ case "${1:-}" in
     fi
 
     echo ">>> Opening iOS Simulator GUI ($BOOTED_UDID)..."
-    if [[ -d "$SIM_APP" ]]; then
-      open "$SIM_APP" --args -CurrentDeviceUDID "$BOOTED_UDID" || true
-    else
-      open -a Simulator --args -CurrentDeviceUDID "$BOOTED_UDID" || true
-    fi
+    open -b com.apple.iphonesimulator --args -CurrentDeviceUDID "$BOOTED_UDID" 2>/dev/null \
+      || open -b com.apple.iphonesimulator 2>/dev/null \
+      || open "$SIM_APP" --args -CurrentDeviceUDID "$BOOTED_UDID" 2>/dev/null \
+      || true
 
     cd "$MOBILE_DIR"
     flutter pub get
