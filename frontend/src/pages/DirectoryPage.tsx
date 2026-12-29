@@ -4,6 +4,7 @@ import {
   type PublicPassportDirectoryItem,
 } from '../api/passportClient';
 import { BatterySchematic } from '../components/BatterySchematic';
+import { GooglePlayBadge } from '../components/GooglePlayBadge';
 import { ScannerModal } from '../components/ScannerModal';
 
 interface DirectoryPageProps {
@@ -53,14 +54,17 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
                 Scan a QR code or enter a battery ID to inspect verified safety, lifecycle, and EU compliance records.
               </p>
             </div>
-            <button
-              id="btn-open-scanner"
-              type="button"
-              className="btn btn-ghost-dark"
-              onClick={() => setShowScanner(true)}
-            >
-              Scan QR / NFC
-            </button>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                id="btn-open-scanner"
+                type="button"
+                className="btn btn-ghost-dark"
+                onClick={() => setShowScanner(true)}
+              >
+                Scan QR / NFC
+              </button>
+              <GooglePlayBadge />
+            </div>
           </div>
 
           <form className="resolver-form" onSubmit={handleLookup}>
@@ -198,7 +202,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
             £199/mo.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             id="btn-directory-free-audit"
             type="button"
@@ -207,13 +211,7 @@ export function DirectoryPage({ onNavigate }: DirectoryPageProps) {
           >
             Free Compliance Audit →
           </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => onNavigate('/portal')}
-          >
-            Open Portal
-          </button>
+          <GooglePlayBadge />
         </div>
       </section>
 

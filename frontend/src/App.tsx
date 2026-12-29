@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AuthSession } from './api/passportClient';
+import { GooglePlayBadge } from './components/GooglePlayBadge';
 import { LoginModal } from './components/LoginModal';
 import { DirectoryPage } from './pages/DirectoryPage';
 import { ManufacturerPortalPage } from './pages/ManufacturerPortalPage';
@@ -207,6 +208,7 @@ export function App() {
 
           <div className="footer-meta">
             <span className="footer-hide-md">EU 2023/1542 Ready · GS1 Digital Link</span>
+            <GooglePlayBadge variant="compact" />
             <span className="footer-deadline-pill">EU Mandate: 18 Feb 2027</span>
           </div>
         </div>

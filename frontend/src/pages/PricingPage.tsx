@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { submitComplianceLead } from '../api/passportClient';
+import { GooglePlayBadge } from '../components/GooglePlayBadge';
 
 interface PricingPageProps {
   onNavigate: (path: string) => void;
@@ -292,6 +293,12 @@ export function PricingPage({ onNavigate }: PricingPageProps) {
               <li>Clear remediation checklist for 18 Feb 2027</li>
               <li>Live GS1 QR demo passport ready to scan</li>
             </ul>
+            <div style={{ marginTop: 18 }}>
+              <p style={{ margin: '0 0 8px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-primary)' }}>
+                Try the live Android QR &amp; NFC field app:
+              </p>
+              <GooglePlayBadge />
+            </div>
           </div>
 
           <div>
