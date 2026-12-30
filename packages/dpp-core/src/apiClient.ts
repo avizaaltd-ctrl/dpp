@@ -6,6 +6,7 @@ import type {
   BatchMintResponse,
   BatchQrZipRequest,
   BatteryCategory,
+  BatteryModelSummary,
   BmsTelemetryPayload,
   BmsTelemetryResponse,
   CatalogDataPoint,
@@ -17,9 +18,14 @@ import type {
   CreatePassportInput,
   PassportField,
   PdfExtractionResponse,
+  PlatformTenantSummary,
   PublicPassportDirectoryItem,
+  RegisterTenantInput,
   ResolvedPassportPayload,
+  TenantApiKeyRecord,
   TenantPassportSummary,
+  TenantSettings,
+  TenantTeamMember,
   UpsertFieldPayload,
 } from './types.js';
 
@@ -463,6 +469,265 @@ export class AvizaaDppClient {
     }
     const data = (await res.json()) as { leads: ComplianceLeadRecord[] };
     return data.leads;
+  }
+
+  async registerTenant(payload: RegisterTenantInput): Promise<AuthSession> {
+    const res = await this.fetchImpl(this.url('/api/v1/auth/register-tenant'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Could not create workspace.'));
+    }
+    return (await res.json()) as AuthSession;
+  }
+
+  async changePassword(currentPassword: string, newPassword: string, token?: string): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/auth/change-password'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Failed to change password.'));
+    }
+  }
+
+  async fetchTenantSettings(token?: string): Promise<TenantSettings> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/settings'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load workspace settings.'));
+    }
+    const data = (await res.json()) as { tenant: TenantSettings };
+    return data.tenant;
+  }
+
+  async updateTenantSettings(
+    patch: Partial<Pick<TenantSettings, 'name' | 'eoriNumber' | 'brandLogoUrl' | 'brandAccentHex' | 'supportEmail' | 'websiteUrl'>>,
+    token?: string,
+  ): Promise<TenantSettings> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/settings'), {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to save workspace branding.'));
+    }
+    const data = (await res.json()) as { tenant: TenantSettings };
+    return data.tenant;
+  }
+
+  async fetchTenantModels(token?: string): Promise<BatteryModelSummary[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/models'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load battery models.'));
+    }
+    const data = (await res.json()) as { models: BatteryModelSummary[] };
+    return data.models;
+  }
+
+  async fetchTenantApiKeys(token?: string): Promise<TenantApiKeyRecord[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/api-keys'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load API keys.'));
+    }
+    const data = (await res.json()) as { apiKeys: TenantApiKeyRecord[] };
+    return data.apiKeys;
+  }
+
+  async createTenantApiKey(
+    label: string,
+    token?: string,
+  ): Promise<{ apiKey: { id: string; label: string; keyPrefix: string; plainTextKey: string }; warning: string }> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/api-keys'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify({ label }),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to create API key.'));
+    }
+    return (await res.json()) as {
+      apiKey: { id: string; label: string; keyPrefix: string; plainTextKey: string };
+      warning: string;
+    };
+  }
+
+  async revokeTenantApiKey(id: string, token?: string): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/tenant/api-keys/${encodeURIComponent(id)}`), {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to revoke API key.'));
+    }
+  }
+
+  async fetchTenantTeam(token?: string): Promise<TenantTeamMember[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/team'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load team members.'));
+    }
+    const data = (await res.json()) as { members: TenantTeamMember[] };
+    return data.members;
+  }
+
+  async addTenantTeamMember(
+    payload: { email: string; password: string; role: 'TENANT_ADMIN' | 'TENANT_EDITOR' },
+    token?: string,
+  ): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/tenant/team'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to add team member.'));
+    }
+  }
+
+  async updatePassport(
+    passportId: string,
+    patch: { isPublished?: boolean; batteryStatus?: string; modelName?: string },
+    token?: string,
+  ): Promise<TenantPassportSummary> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/passports/${encodeURIComponent(passportId)}`), {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to update passport.'));
+    }
+    const data = (await res.json()) as { passport: TenantPassportSummary };
+    return data.passport;
+  }
+
+  async deletePassport(passportId: string, token?: string): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/passports/${encodeURIComponent(passportId)}`), {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to delete passport.'));
+    }
+  }
+
+  async exportEuRegistryBlob(
+    format: 'csv' | 'jsonld',
+    token?: string,
+  ): Promise<{ blob: Blob; filename: string }> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/passports/registry-export?format=${format}`), {
+      headers: { Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to export EU DPP Registry data.'));
+    }
+    return {
+      blob: await res.blob(),
+      filename: format === 'jsonld' ? 'avizaa-eu-dpp-registry.jsonld' : 'avizaa-eu-dpp-registry.csv',
+    };
+  }
+
+  async updateLeadStatus(leadId: string, status: string, token?: string): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/leads/${encodeURIComponent(leadId)}`), {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to update lead status.'));
+    }
+  }
+
+  async deleteLead(leadId: string, token?: string): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/leads/${encodeURIComponent(leadId)}`), {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to delete lead.'));
+    }
+  }
+
+  async fetchPlatformTenants(token?: string): Promise<PlatformTenantSummary[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/platform/tenants'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load platform workspaces.'));
+    }
+    const data = (await res.json()) as { tenants: PlatformTenantSummary[] };
+    return data.tenants;
+  }
+
+  async updatePlatformTenant(
+    tenantId: string,
+    patch: { planTier?: string; passportQuota?: number; status?: string },
+    token?: string,
+  ): Promise<void> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url(`/api/v1/platform/tenants/${encodeURIComponent(tenantId)}`), {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${authToken ?? ''}`,
+      },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to update customer workspace plan.'));
+    }
   }
 }
 

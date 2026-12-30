@@ -1,6 +1,7 @@
 import type { AccessTier } from './catalog.js';
 
 export type UserRole =
+  | 'PLATFORM_ADMIN'
   | 'TENANT_ADMIN'
   | 'TENANT_EDITOR'
   | 'LEGITIMATE_INTEREST'
@@ -14,6 +15,8 @@ export interface AuthContext {
   accessTier: AccessTier;
   email: string | null;
   organizationName: string | null;
+  isPlatformAdmin?: boolean;
+  authMethod?: 'JWT' | 'API_KEY';
 }
 
 export const PUBLIC_AUTH_CONTEXT: AuthContext = {
@@ -24,7 +27,18 @@ export const PUBLIC_AUTH_CONTEXT: AuthContext = {
   accessTier: 'PUBLIC',
   email: null,
   organizationName: null,
+  isPlatformAdmin: false,
 };
+
+export function isPlatformAdminEmail(email: string | null | undefined, configuredList: string): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const allowed = configuredList
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return allowed.includes(normalized);
+}
 
 /**
  * Returns the exact set of access_tier values visible to a caller.

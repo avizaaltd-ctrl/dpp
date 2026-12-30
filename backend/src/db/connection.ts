@@ -270,6 +270,43 @@ export async function initializeDatabase(db: DbClient): Promise<void> {
     });
   }
 
+  // Idempotent SaaS Platform columns on tenants (white-label branding + plan quota)
+  const tenantExtraCols: Array<{
+    name: string;
+    add: (t: Knex.AlterTableBuilder) => void;
+  }> = [
+    { name: 'plan_tier', add: (t) => t.string('plan_tier', 32).notNullable().defaultTo('PILOT') },
+    { name: 'passport_quota', add: (t) => t.integer('passport_quota').notNullable().defaultTo(10) },
+    { name: 'brand_logo_url', add: (t) => t.string('brand_logo_url', 512).nullable() },
+    { name: 'brand_accent_hex', add: (t) => t.string('brand_accent_hex', 16).nullable() },
+    { name: 'support_email', add: (t) => t.string('support_email', 255).nullable() },
+    { name: 'website_url', add: (t) => t.string('website_url', 512).nullable() },
+  ];
+  for (const col of tenantExtraCols) {
+    if (!(await db.schema.hasColumn('tenants', col.name))) {
+      await db.schema.alterTable('tenants', col.add);
+    }
+  }
+
+  if (!(await db.schema.hasTable('tenant_api_keys'))) {
+    await db.schema.createTable('tenant_api_keys', (t) => {
+      t.specificType('id', 'CHAR(36)').primary();
+      t.specificType('tenant_id', 'CHAR(36)')
+        .notNullable()
+        .references('id')
+        .inTable('tenants')
+        .onDelete('CASCADE');
+      t.string('label', 120).notNullable();
+      t.string('key_prefix', 32).notNullable();
+      t.string('key_hash', 64).notNullable().unique();
+      t.string('scopes', 255).notNullable().defaultTo('bms:write,passports:write,passports:read');
+      t.timestamp('last_used_at').nullable();
+      t.timestamp('revoked_at').nullable();
+      t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
+      t.index(['tenant_id'], 'idx_api_keys_tenant');
+    });
+  }
+
   // Upsert all 72 catalog rows idempotently
   const existingRows = await db('data_point_catalog').select('point_number');
   const existingSet = new Set(existingRows.map((r: { point_number: number }) => r.point_number));

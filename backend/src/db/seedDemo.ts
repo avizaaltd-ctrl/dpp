@@ -79,7 +79,7 @@ export async function seedDemoData(db: ReturnType<typeof createDbConnection>): P
     {
       pointNumber: 43,
       value: 'EU Declaration of Conformity No. AVZ-DoC-2026-LMT720',
-      documentUrl: 'https://docs.avizaa.com/doc/AVZ-LMT-720-DoC.pdf',
+      documentUrl: 'https://dpp.avizaa.com/samples/sample-eu-doc.pdf',
       integritySha256: fakeSha256('AVZ-LMT-720-DoC.pdf'),
     },
     {
@@ -102,26 +102,26 @@ export async function seedDemoData(db: ReturnType<typeof createDbConnection>): P
     {
       pointNumber: 47,
       value: 'BMS PCB (AVZ-BMS-36V-R4), Thermal Fuse (AVZ-TF-85), Charge Port Harness (AVZ-CP-XT60)',
-      documentUrl: 'https://spares.avizaa.com/catalog/AVZ-LMT-720',
+      documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
       integritySha256: fakeSha256('AVZ-LMT-720-spares'),
     },
     {
       pointNumber: 48,
       value: '10S4P 21700 cell layout (40 cells). Remove 8x Torx T15 perimeter screws; disconnect main XT60 & 11-pin BMS balance harness before lifting carrier.',
-      documentUrl: 'https://docs.avizaa.com/dismantling/AVZ-LMT-720-exploded.pdf',
+      documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
       integritySha256: fakeSha256('AVZ-LMT-720-dismantling'),
     },
     {
       pointNumber: 49,
       value: 'Wear Class 0 insulated gloves & face shield. Verify pack voltage < 42V and discharge to < 30% SoC prior to cell-module separation.',
-      documentUrl: 'https://docs.avizaa.com/safety/AVZ-LMT-720-safety.pdf',
+      documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
       integritySha256: fakeSha256('AVZ-LMT-720-safety'),
     },
     // AUTHORITIES ONLY — Point 50
     {
       pointNumber: 50,
       value: 'UN 38.3, IEC 62133-2, and EN 50604-1 Accredited Lab Compliance Test Dossier #TUV-2026-99412',
-      documentUrl: 'https://authorities.avizaa.com/reports/TUV-2026-99412.pdf',
+      documentUrl: 'https://dpp.avizaa.com/samples/sample-compliance-test-report.pdf',
       integritySha256: fakeSha256('TUV-2026-99412.pdf'),
     },
     // LEGITIMATE_INTEREST — Dynamic Performance & BMS SoH (Points 51–71)
@@ -211,7 +211,7 @@ export async function seedDemoData(db: ReturnType<typeof createDbConnection>): P
       {
         pointNumber: 43,
         value: 'EU Declaration of Conformity No. AVZ-DoC-2026-IND15K',
-        documentUrl: 'https://docs.avizaa.com/doc/AVZ-IND-15K-DoC.pdf',
+        documentUrl: 'https://dpp.avizaa.com/samples/sample-eu-doc.pdf',
         integritySha256: fakeSha256('AVZ-IND-15K-DoC.pdf'),
       },
       {
@@ -227,25 +227,25 @@ export async function seedDemoData(db: ReturnType<typeof createDbConnection>): P
       {
         pointNumber: 47,
         value: 'Master BMS (AVZ-MBMS-51V), 200A Contactor (AVZ-CNT-200)',
-        documentUrl: 'https://spares.avizaa.com/catalog/AVZ-IND-15K',
+        documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
         integritySha256: fakeSha256('AVZ-IND-15K-spares'),
       },
       {
         pointNumber: 48,
         value: '16S1P 300Ah prismatic aluminum-case modules. Isolate DC breaker before removing top busbar shroud.',
-        documentUrl: 'https://docs.avizaa.com/dismantling/AVZ-IND-15K-guide.pdf',
+        documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
         integritySha256: fakeSha256('AVZ-IND-15K-dismantling'),
       },
       {
         pointNumber: 49,
         value: 'Arc-flash PPE Category 1 and insulated torque wrench required for 51.2V high-current busbars.',
-        documentUrl: 'https://docs.avizaa.com/safety/AVZ-IND-15K-safety.pdf',
+        documentUrl: 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf',
         integritySha256: fakeSha256('AVZ-IND-15K-safety'),
       },
       {
         pointNumber: 50,
         value: 'IEC 62619 & UN 38.3 Stationary Energy Storage Compliance Report #VDE-2026-4410',
-        documentUrl: 'https://authorities.avizaa.com/reports/VDE-2026-4410.pdf',
+        documentUrl: 'https://dpp.avizaa.com/samples/sample-compliance-test-report.pdf',
         integritySha256: fakeSha256('VDE-2026-4410.pdf'),
       },
       { pointNumber: 62, value: 298.4, unit: 'Ah', source: 'BMS_SYNC' },

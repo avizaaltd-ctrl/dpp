@@ -28,6 +28,15 @@ export interface PassportField {
   updatedAt: string;
 }
 
+export interface PassportBrand {
+  name: string;
+  eoriNumber: string | null;
+  logoUrl: string | null;
+  accentColor: string | null;
+  supportEmail: string | null;
+  websiteUrl: string | null;
+}
+
 export interface ResolvedPassportPayload {
   gs1DigitalLink: string;
   qrCodeUrls: {
@@ -35,6 +44,7 @@ export interface ResolvedPassportPayload {
     png: string;
   };
   accessTierGranted: AccessTier;
+  brand?: PassportBrand | null;
   passport: {
     id: string;
     uniqueIdentifier: string;
@@ -185,6 +195,7 @@ export interface AuthSession {
     role: string;
     accessTier: AccessTier;
     organizationName: string;
+    isPlatformAdmin?: boolean;
   };
 }
 
@@ -325,4 +336,75 @@ export interface ComplianceLeadRecord {
   status: string;
   createdAt: string;
 }
+
+export interface RegisterTenantInput {
+  tenantName: string;
+  tenantSlug: string;
+  eoriNumber?: string | null;
+  adminEmail: string;
+  password: string;
+}
+
+export interface TenantSettings {
+  id: string;
+  slug: string;
+  name: string;
+  eoriNumber: string | null;
+  contactEmail: string;
+  status: string;
+  planTier: string;
+  passportQuota: number;
+  passportCount?: number;
+  modelCount?: number;
+  brandLogoUrl: string | null;
+  brandAccentHex: string | null;
+  supportEmail: string | null;
+  websiteUrl: string | null;
+}
+
+export interface BatteryModelSummary {
+  id: string;
+  gtin: string;
+  modelCode: string;
+  modelName: string;
+  batteryCategory: string;
+  capacityKwh: number;
+  hasBms: boolean;
+  unitCount: number;
+  publishedCount: number;
+  samplePassportId: string | null;
+  createdAt: string;
+}
+
+export interface TenantApiKeyRecord {
+  id: string;
+  label: string;
+  keyPrefix: string;
+  scopes: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+}
+
+export interface TenantTeamMember {
+  id: string;
+  email: string;
+  role: string;
+  accessTier: AccessTier;
+  createdAt: string;
+}
+
+export interface PlatformTenantSummary {
+  id: string;
+  slug: string;
+  name: string;
+  eoriNumber: string | null;
+  contactEmail: string;
+  status: string;
+  planTier: string;
+  passportQuota: number;
+  passportCount: number;
+  createdAt: string;
+}
+
 

@@ -44,8 +44,8 @@ final class Router
         // CORS headers
         $corsHeaders = [
             'Access-Control-Allow-Origin' => $this->env->corsOrigin() === '*' ? '*' : $this->env->corsOrigin(),
-            'Access-Control-Allow-Methods' => 'GET, POST, PUT, DELETE, OPTIONS',
-            'Access-Control-Allow-Headers' => 'Content-Type, Authorization, Accept',
+            'Access-Control-Allow-Methods' => 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+            'Access-Control-Allow-Headers' => 'Content-Type, Authorization, X-API-Key, Accept',
             'X-Content-Type-Options' => 'nosniff',
         ];
 
@@ -54,7 +54,15 @@ final class Router
         }
 
         try {
-            $auth = Security::extractAuth($headers['authorization'] ?? null, $this->env);
+            $apiKeyAuth = PlatformHandler::resolveApiKeyAuth($this->db, $headers);
+            if ($apiKeyAuth !== null) {
+                if (!empty($apiKeyAuth['invalidApiKey'])) {
+                    return $this->json(401, ['error' => 'INVALID_API_KEY', 'message' => 'API key is invalid, revoked, or belongs to an inactive workspace.'], $corsHeaders);
+                }
+                $auth = $apiKeyAuth;
+            } else {
+                $auth = Security::extractAuth($headers['authorization'] ?? null, $this->env);
+            }
             $res = $this->dispatch($method, $cleanPath, $headers, $query, $jsonBody ?? [], $uploadedFile, $auth);
             $res['headers'] = array_merge($corsHeaders, $res['headers']);
             return $res;
@@ -118,6 +126,12 @@ final class Router
             return $this->json(200, ['passports' => $demos]);
         }
 
+        // 2a. Phase A/B SaaS Platform & Customer Workspace routes (Branding, Models, API Keys, Team, Registry Export, Lifecycle, Platform Admin)
+        $platformRes = PlatformHandler::tryHandle($method, $path, $query, $body, $auth, $this->env, $this->db, $this->repo);
+        if ($platformRes !== null) {
+            return $platformRes;
+        }
+
         // 2b. Commercial Lead Capture (Free Feb 2027 Compliance Gap Audit / Onboarding)
         if ($method === 'POST' && $path === '/api/v1/public/leads') {
             $fullName = trim((string) ($body['fullName'] ?? ''));
@@ -153,6 +167,16 @@ final class Router
                 'NEW',
             ]);
 
+            PlatformHandler::notifyNewLead($this->env, [
+                'fullName' => $fullName,
+                'companyName' => $companyName,
+                'workEmail' => $workEmail,
+                'batteryCategory' => $category,
+                'annualVolume' => $volume,
+                'planInterest' => $plan,
+                'notes' => $notes,
+            ]);
+
             return $this->json(201, [
                 'leadId' => $leadId,
                 'status' => 'RECEIVED',
@@ -161,9 +185,14 @@ final class Router
         }
 
         if ($method === 'GET' && $path === '/api/v1/leads') {
-            $err = $this->requireRoles($auth, ['TENANT_ADMIN']);
-            if ($err !== null) {
-                return $err;
+            if (empty($auth['authenticated'])) {
+                return $this->json(401, ['error' => 'UNAUTHORIZED', 'message' => 'Authentication required.']);
+            }
+            if (empty($auth['isPlatformAdmin'])) {
+                return $this->json(403, [
+                    'error' => 'PLATFORM_ADMIN_REQUIRED',
+                    'message' => 'Only Avizaa platform administrators can access compliance audit leads.',
+                ]);
             }
             $this->db->ensureLeadsTable();
             $rows = $this->db->pdo
@@ -214,8 +243,12 @@ final class Router
             if ($this->repo->findUserByEmail($email) !== null) {
                 return $this->json(409, ['error' => 'EMAIL_EXISTS', 'message' => 'An account with this email already exists.']);
             }
+            $this->db->ensureSaaSSchema();
             $created = $this->repo->createTenantWithAdmin($body);
             $user = $created['user'];
+            $isPlatformAdmin =
+                ((string) ($user['role'] ?? '')) === 'PLATFORM_ADMIN'
+                || Security::isPlatformAdminEmail((string) $user['email'], $this->env->platformAdminEmails());
             $token = Security::signJwt([
                 'sub' => $user['id'],
                 'tenantId' => $user['tenantId'],
@@ -225,6 +258,7 @@ final class Router
                 'organizationName' => $user['organizationName'],
             ], $this->env);
             unset($user['passwordHash'], $user['isVerified']);
+            $user['isPlatformAdmin'] = $isPlatformAdmin;
             return $this->json(201, ['token' => $token, 'tenant' => $created['tenant'], 'user' => $user]);
         }
 
@@ -238,6 +272,9 @@ final class Router
             if (empty($user['isVerified'])) {
                 return $this->json(403, ['error' => 'ACCOUNT_NOT_VERIFIED', 'message' => 'Account not yet verified.']);
             }
+            $isPlatformAdmin =
+                ((string) ($user['role'] ?? '')) === 'PLATFORM_ADMIN'
+                || Security::isPlatformAdminEmail((string) $user['email'], $this->env->platformAdminEmails());
             $token = Security::signJwt([
                 'sub' => $user['id'],
                 'tenantId' => $user['tenantId'],
@@ -247,6 +284,7 @@ final class Router
                 'organizationName' => $user['organizationName'],
             ], $this->env);
             unset($user['passwordHash'], $user['isVerified']);
+            $user['isPlatformAdmin'] = $isPlatformAdmin;
             return $this->json(200, ['token' => $token, 'user' => $user]);
         }
 
@@ -262,6 +300,7 @@ final class Router
                     'role' => $auth['role'],
                     'accessTier' => $auth['accessTier'],
                     'organizationName' => $auth['organizationName'],
+                    'isPlatformAdmin' => !empty($auth['isPlatformAdmin']),
                 ],
             ]);
         }
@@ -653,6 +692,7 @@ final class Router
                     'png' => "{$gs1Url}/qr?format=svg",
                 ],
                 'accessTierGranted' => $auth['accessTier'],
+                'brand' => PlatformHandler::getTenantBrand($this->db, (string) $p['tenantId']),
                 'passport' => [
                     'id' => $p['id'],
                     'uniqueIdentifier' => $p['uniqueIdentifier'],

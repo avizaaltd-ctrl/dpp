@@ -95,11 +95,11 @@ $repo->createPassportWithFields([
         ['pointNumber' => 39, 'value' => 0.5],
         ['pointNumber' => 40, 'value' => 1.0],
         ['pointNumber' => 41, 'value' => 'Crossed-out wheeled bin symbol (Art 13(4)) & CE marking applied'],
-        ['pointNumber' => 43, 'value' => 'EU Declaration of Conformity No. AVZ-DoC-2026-LMT720', 'documentUrl' => 'https://docs.avizaa.com/doc/AVZ-LMT-720-DoC.pdf', 'integritySha256' => $sha('AVZ-LMT-720-DoC.pdf')],
+        ['pointNumber' => 43, 'value' => 'EU Declaration of Conformity No. NV-DoC-2026-LMT720', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-eu-doc.pdf', 'integritySha256' => $sha('AVZ-LMT-720-DoC.pdf')],
         ['pointNumber' => 44, 'value' => ['endOfLifeGuidance' => 'Return to any certified EU e-bike dealer or municipal LMT collection point free of charge.', 'safetyPrecautions' => 'Tape terminals prior to transport. Do not puncture or expose above 60C.']],
         ['pointNumber' => 46, 'value' => ['cathode' => 'LiNi0.8Mn0.1Co0.1O2 (811)', 'anode' => 'Graphite + 3% SiOx', 'electrolyte' => '1.1M LiPF6 in EC/EMC/DMC']],
-        ['pointNumber' => 47, 'value' => 'Authorized EU Spare Parts Portal', 'documentUrl' => 'https://parts.avizaa.com/AVZ-LMT-720', 'integritySha256' => $sha('parts-lmt')],
-        ['pointNumber' => 48, 'value' => 'Disassembly Manual Rev 2.1 (Torx T10, isolate main 30A fuse first)', 'documentUrl' => 'https://docs.avizaa.com/manuals/AVZ-LMT-720-dismantle.pdf', 'integritySha256' => $sha('dismantle-lmt')],
+        ['pointNumber' => 47, 'value' => 'Authorized EU Spare Parts Portal (Sample OEM)', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf', 'integritySha256' => $sha('parts-lmt')],
+        ['pointNumber' => 48, 'value' => 'Disassembly Manual Rev 2.1 (Torx T10, isolate main 30A fuse first)', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-disassembly-guide.pdf', 'integritySha256' => $sha('dismantle-lmt')],
         ['pointNumber' => 49, 'value' => 'Insulated Class 00 gloves, safety goggles, discharge below 30% SoC before module removal.'],
         ['pointNumber' => 61, 'value' => 96.4, 'unit' => '%', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 62, 'value' => 19.3, 'unit' => 'Ah', 'source' => 'BMS_SYNC'],
@@ -109,7 +109,7 @@ $repo->createPassportWithFields([
         ['pointNumber' => 66, 'value' => 0.049, 'unit' => 'Ohm', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 68, 'value' => 142, 'source' => 'BMS_SYNC'],
         ['pointNumber' => 70, 'value' => ['avgTempC' => 21.4, 'minRecordedC' => 2.1, 'maxRecordedC' => 36.8], 'source' => 'BMS_SYNC'],
-        ['pointNumber' => 50, 'value' => 'Notified Body TUV Test Report #NB-2026-99142', 'documentUrl' => 'https://authorities.avizaa.com/reports/NB-2026-99142.pdf', 'integritySha256' => $sha('nb-report-lmt')],
+        ['pointNumber' => 50, 'value' => 'Notified Body TUV Test Report #NB-2026-99142', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-compliance-test-report.pdf', 'integritySha256' => $sha('nb-report-lmt')],
     ],
 ]);
 
@@ -146,8 +146,8 @@ $repo->createPassportWithFields([
         ['pointNumber' => 27, 'value' => 832, 'unit' => 'V'],
         ['pointNumber' => 28, 'value' => 936, 'unit' => 'V'],
         ['pointNumber' => 29, 'value' => 125000, 'unit' => 'W'],
-        ['pointNumber' => 43, 'value' => 'EU DoC AVZ-BESS-250', 'documentUrl' => 'https://docs.avizaa.com/doc/AVZ-BESS-250-DoC.pdf', 'integritySha256' => $sha('bess-doc')],
-        ['pointNumber' => 44, 'value' => ['endOfLifeGuidance' => 'Contact Avizaa Industrial Take-Back Service for UN3480 certified removal.']],
+        ['pointNumber' => 43, 'value' => 'EU DoC AVZ-BESS-250', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-eu-doc.pdf', 'integritySha256' => $sha('bess-doc')],
+        ['pointNumber' => 44, 'value' => ['endOfLifeGuidance' => 'Contact certified Industrial Battery Take-Back Service for UN3480 removal.']],
         ['pointNumber' => 61, 'value' => 98.1, 'unit' => '%', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 62, 'value' => 274.6, 'unit' => 'Ah', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 63, 'value' => 124200, 'unit' => 'W', 'source' => 'BMS_SYNC'],
@@ -155,7 +155,7 @@ $repo->createPassportWithFields([
         ['pointNumber' => 65, 'value' => 0.8, 'unit' => '%/month', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 66, 'value' => 0.012, 'unit' => 'Ohm', 'source' => 'BMS_SYNC'],
         ['pointNumber' => 68, 'value' => 58, 'source' => 'BMS_SYNC'],
-        ['pointNumber' => 50, 'value' => 'UL 9540A / IEC 62619 Market Surveillance Dossier', 'documentUrl' => 'https://authorities.avizaa.com/reports/BESS-250-NB.pdf', 'integritySha256' => $sha('nb-bess')],
+        ['pointNumber' => 50, 'value' => 'UL 9540A / IEC 62619 Market Surveillance Dossier', 'documentUrl' => 'https://dpp.avizaa.com/samples/sample-compliance-test-report.pdf', 'integritySha256' => $sha('nb-bess')],
     ],
 ]);
 

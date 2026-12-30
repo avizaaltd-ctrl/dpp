@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
 import type { UserRepository } from '../db/repositories/userRepository.js';
+import { isPlatformAdminEmail } from '../domain/rbac.js';
 import { authenticateRequired, signAccessToken } from '../middleware/auth.js';
 
 const RegisterTenantSchema = z.object({
@@ -21,6 +22,11 @@ const LoginSchema = z.object({
   password: z.string().min(1),
 });
 
+const ChangePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8).max(128),
+});
+
 export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router {
   const router = Router();
 
@@ -28,6 +34,9 @@ export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router 
     try {
       const body = RegisterTenantSchema.parse(req.body);
       const { tenant, user } = await userRepo.createTenantWithAdmin(body);
+      const isPlatformAdmin =
+        user.role === 'PLATFORM_ADMIN' ||
+        isPlatformAdminEmail(user.email, env.PLATFORM_ADMIN_EMAILS);
 
       const token = signAccessToken(
         {
@@ -51,6 +60,7 @@ export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router 
           role: user.role,
           accessTier: user.accessTier,
           organizationName: user.organizationName,
+          isPlatformAdmin,
         },
       });
     } catch (err) {
@@ -79,6 +89,10 @@ export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router 
         return;
       }
 
+      const isPlatformAdmin =
+        user.role === 'PLATFORM_ADMIN' ||
+        isPlatformAdminEmail(user.email, env.PLATFORM_ADMIN_EMAILS);
+
       const token = signAccessToken(
         {
           sub: user.id,
@@ -100,6 +114,7 @@ export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router 
           role: user.role,
           accessTier: user.accessTier,
           organizationName: user.organizationName,
+          isPlatformAdmin,
         },
       });
     } catch (err) {
@@ -116,8 +131,28 @@ export function createAuthRouter(userRepo: UserRepository, env: AppEnv): Router 
         role: req.auth.role,
         accessTier: req.auth.accessTier,
         organizationName: req.auth.organizationName,
+        isPlatformAdmin: Boolean(req.auth.isPlatformAdmin),
       },
     });
+  });
+
+  router.post('/change-password', authenticateRequired(env), async (req, res, next) => {
+    try {
+      if (!req.auth.userId || !req.auth.email) {
+        res.status(403).json({ error: 'FORBIDDEN', message: 'Password change requires interactive user sign-in.' });
+        return;
+      }
+      const body = ChangePasswordSchema.parse(req.body);
+      const user = await userRepo.findByEmail(req.auth.email);
+      if (!user || !(await userRepo.verifyPassword(user, body.currentPassword))) {
+        res.status(401).json({ error: 'INVALID_CREDENTIALS', message: 'Current password is incorrect.' });
+        return;
+      }
+      await userRepo.updatePassword(user.id, body.newPassword);
+      res.json({ updated: true, message: 'Password updated successfully.' });
+    } catch (err) {
+      next(err);
+    }
   });
 
   return router;

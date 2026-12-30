@@ -1,13 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AuthSession } from './api/passportClient';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { GooglePlayBadge } from './components/GooglePlayBadge';
 import { LoginModal } from './components/LoginModal';
 import { DirectoryPage } from './pages/DirectoryPage';
+import { LandingPage } from './pages/LandingPage';
 import { ManufacturerPortalPage } from './pages/ManufacturerPortalPage';
 import { PassportPage } from './pages/PassportPage';
 import { PricingPage } from './pages/PricingPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { SignupPage } from './pages/SignupPage';
 
+const HOME_PATH_REGEX = /^\/$/;
+const LOOKUP_PATH_REGEX = /^\/lookup\/?$/;
+const SIGNUP_PATH_REGEX = /^\/signup\/?$/;
 const GS1_PATH_REGEX = /^\/01\/([^/]+)\/10\/([^/]+)\/21\/([^/]+)\/?$/;
 const PORTAL_PATH_REGEX = /^\/portal\/?$/;
 const PRICING_PATH_REGEX = /^\/pricing\/?$/;
@@ -54,10 +60,14 @@ export function App() {
     sessionStorage.removeItem(SESSION_STORAGE_KEY);
   }
 
+  const isHome = HOME_PATH_REGEX.test(pathname);
+  const isLookup = LOOKUP_PATH_REGEX.test(pathname);
+  const isSignup = SIGNUP_PATH_REGEX.test(pathname);
   const gs1Match = pathname.match(GS1_PATH_REGEX);
   const isPortal = PORTAL_PATH_REGEX.test(pathname);
   const isPricing = PRICING_PATH_REGEX.test(pathname);
   const isPrivacy = PRIVACY_PATH_REGEX.test(pathname);
+
   const activeTier = session?.user.accessTier ?? 'PUBLIC';
   const tierChipClass =
     activeTier === 'AUTHORITIES'
@@ -65,8 +75,9 @@ export function App() {
       : activeTier === 'LEGITIMATE_INTEREST'
         ? 'tier-chip tier-chip--legitimate'
         : 'tier-chip tier-chip--public';
-  const tierDisplayLabel =
-    activeTier === 'AUTHORITIES'
+  const tierDisplayLabel = session?.user.isPlatformAdmin
+    ? 'Platform Admin'
+    : activeTier === 'AUTHORITIES'
       ? 'Inspector'
       : activeTier === 'LEGITIMATE_INTEREST'
         ? 'Technician'
@@ -94,20 +105,32 @@ export function App() {
               />
               <span className="brand-text-group">
                 <span className="brand-name">Avizaa DPP</span>
-                <span className="brand-tagline">Battery Passport Platform</span>
+                <span className="brand-tagline">EU Battery Passport SaaS</span>
               </span>
             </a>
 
             <nav className="topbar-nav" aria-label="Primary">
               <a
+                id="nav-platform"
                 href="/"
-                className={`nav-link ${!isPortal && !isPricing && !isPrivacy && !gs1Match ? 'nav-link--active' : ''}`}
+                className={`nav-link ${isHome ? 'nav-link--active' : ''}`}
                 onClick={(e) => {
                   e.preventDefault();
                   navigate('/');
                 }}
               >
-                Passports
+                Platform
+              </a>
+              <a
+                id="nav-lookup"
+                href="/lookup"
+                className={`nav-link ${isLookup || gs1Match ? 'nav-link--active' : ''}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate('/lookup');
+                }}
+              >
+                Lookup
               </a>
               <a
                 id="nav-manufacturer-portal"
@@ -135,9 +158,11 @@ export function App() {
           </div>
 
           <div className="topbar-actions">
-            <span className={tierChipClass} title={`Access Level: ${activeTier.replace('_', ' ')}`}>
-              {tierDisplayLabel}
-            </span>
+            {session && (
+              <span className={tierChipClass} title={`Access Level: ${activeTier.replace('_', ' ')}`}>
+                {tierDisplayLabel}
+              </span>
+            )}
 
             {session ? (
               <button
@@ -149,41 +174,87 @@ export function App() {
                 Sign Out ({session.user.organizationName.split(' ')[0]})
               </button>
             ) : (
-              <button
-                id="btn-sign-in"
-                type="button"
-                className="btn btn-ghost-dark"
-                onClick={() => setShowLogin(true)}
-              >
-                Sign In
-              </button>
+              <>
+                <button
+                  id="btn-sign-in"
+                  type="button"
+                  className="btn btn-ghost-dark"
+                  onClick={() => setShowLogin(true)}
+                >
+                  Sign In
+                </button>
+                <a
+                  id="btn-start-free"
+                  href="/signup"
+                  className="btn btn-hero"
+                  style={{ padding: '7px 14px', fontSize: '0.82rem' }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/signup');
+                  }}
+                >
+                  Start Free
+                </a>
+              </>
             )}
           </div>
         </div>
       </header>
 
       <div ref={scrollContainerRef} className="app-main-scroll">
-        {isPortal ? (
-          <ManufacturerPortalPage
-            session={session}
-            onOpenLogin={() => setShowLogin(true)}
-            onNavigate={navigate}
-          />
-        ) : isPricing ? (
-          <PricingPage onNavigate={navigate} />
-        ) : isPrivacy ? (
-          <PrivacyPage onNavigate={navigate} />
-        ) : gs1Match ? (
-          <PassportPage
-            gtin={decodeURIComponent(gs1Match[1])}
-            batch={decodeURIComponent(gs1Match[2])}
-            serial={decodeURIComponent(gs1Match[3])}
-            session={session}
-            onOpenLogin={() => setShowLogin(true)}
-          />
-        ) : (
-          <DirectoryPage onNavigate={navigate} />
-        )}
+        <ErrorBoundary>
+          {isHome ? (
+            <LandingPage onNavigate={navigate} />
+          ) : isLookup ? (
+            <DirectoryPage onNavigate={navigate} />
+          ) : isSignup ? (
+            <SignupPage
+              onSuccess={handleLoginSuccess}
+              onNavigate={navigate}
+              onOpenLogin={() => setShowLogin(true)}
+            />
+          ) : isPortal ? (
+            <ManufacturerPortalPage
+              session={session}
+              onOpenLogin={() => setShowLogin(true)}
+              onNavigate={navigate}
+            />
+          ) : isPricing ? (
+            <PricingPage onNavigate={navigate} />
+          ) : isPrivacy ? (
+            <PrivacyPage onNavigate={navigate} />
+          ) : gs1Match ? (
+            <PassportPage
+              gtin={decodeURIComponent(gs1Match[1])}
+              batch={decodeURIComponent(gs1Match[2])}
+              serial={decodeURIComponent(gs1Match[3])}
+              session={session}
+              onOpenLogin={() => setShowLogin(true)}
+            />
+          ) : (
+            <main className="page-shell">
+              <section className="hero-dark">
+                <p className="hero-eyebrow">404 · Page Not Found</p>
+                <h1 className="hero-title">We couldn’t find that page</h1>
+                <p className="hero-subtitle" style={{ marginBottom: 18 }}>
+                  Check the GS1 Digital Link or return to the Avizaa DPP platform overview.
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-hero" onClick={() => navigate('/')}>
+                    Platform Home
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost-dark"
+                    onClick={() => navigate('/lookup')}
+                  >
+                    Lookup Passport
+                  </button>
+                </div>
+              </section>
+            </main>
+          )}
+        </ErrorBoundary>
       </div>
 
       <footer className="app-footer" aria-label="Avizaa DPP Footer">
@@ -215,7 +286,11 @@ export function App() {
       </footer>
 
       {showLogin && (
-        <LoginModal onClose={() => setShowLogin(false)} onSuccess={handleLoginSuccess} />
+        <LoginModal
+          onClose={() => setShowLogin(false)}
+          onSuccess={handleLoginSuccess}
+          onNavigate={navigate}
+        />
       )}
     </div>
   );

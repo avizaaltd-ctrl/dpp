@@ -1,29 +1,36 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   createTenantPassport,
+  deleteTenantPassport,
+  downloadEuRegistryExport,
   downloadPassportGapReport,
   downloadPreliminaryGapReport,
   extractDatasheetWithLlm,
   fetchCatalog,
-  fetchComplianceLeads,
   fetchPassportGapReport,
+  fetchTenantModels,
   fetchTenantPassports,
+  fetchTenantSettings,
+  updateTenantPassport,
   upsertPassportFields,
   type AccessTier,
   type AuthSession,
   type BatteryCategory,
+  type BatteryModelSummary,
   type CatalogDataPoint,
   type ComplianceGapReport,
-  type ComplianceLeadRecord,
   type ExtractedFieldItem,
   type PdfExtractionResponse,
   type TenantPassportSummary,
+  type TenantSettings,
   type UpsertFieldPayload,
 } from '../api/passportClient';
 import { BatchMintPanel } from '../components/BatchMintPanel';
 import { BatterySchematic } from '../components/BatterySchematic';
 import { BmsTelemetryPanel } from '../components/BmsTelemetryPanel';
 import { ComplianceGapDashboard } from '../components/ComplianceGapDashboard';
+import { PlatformAdminPanel } from '../components/PlatformAdminPanel';
+import { WorkspaceSettingsPanel } from '../components/WorkspaceSettingsPanel';
 
 interface ManufacturerPortalPageProps {
   session: AuthSession | null;
@@ -31,7 +38,14 @@ interface ManufacturerPortalPageProps {
   onNavigate: (path: string) => void;
 }
 
-type PortalTab = 'PASSPORTS' | 'EXTRACT' | 'PUBLISH' | 'BMS' | 'BATCH' | 'LEADS';
+type PortalTab =
+  | 'PASSPORTS'
+  | 'EXTRACT'
+  | 'PUBLISH'
+  | 'BMS'
+  | 'BATCH'
+  | 'SETTINGS'
+  | 'PLATFORM_ADMIN';
 
 interface EditableDraftField {
   pointNumber: number;
@@ -74,7 +88,9 @@ function isManufacturerRole(session: AuthSession | null): boolean {
   return Boolean(
     session &&
       session.user.tenantId &&
-      (session.user.role === 'TENANT_ADMIN' || session.user.role === 'TENANT_EDITOR'),
+      (session.user.role === 'TENANT_ADMIN' ||
+        session.user.role === 'TENANT_EDITOR' ||
+        session.user.role === 'PLATFORM_ADMIN'),
   );
 }
 
@@ -116,7 +132,10 @@ export function ManufacturerPortalPage({
   const [activeTab, setActiveTab] = useState<PortalTab>('PASSPORTS');
   const [catalog, setCatalog] = useState<CatalogDataPoint[]>([]);
   const [passports, setPassports] = useState<TenantPassportSummary[]>([]);
+  const [models, setModels] = useState<BatteryModelSummary[]>([]);
+  const [tenantSettings, setTenantSettings] = useState<TenantSettings | null>(null);
   const [loadingPassports, setLoadingPassports] = useState(false);
+  const [exportingRegistry, setExportingRegistry] = useState(false);
   const [portalError, setPortalError] = useState<string | null>(null);
   const [portalNotice, setPortalNotice] = useState<string | null>(null);
 
@@ -145,7 +164,7 @@ export function ManufacturerPortalPage({
   const [pubBatch, setPubBatch] = useState('BATCH2027B');
   const [pubSerial, setPubSerial] = useState(() => `SN${Date.now().toString().slice(-6)}`);
   const [pubModelCode, setPubModelCode] = useState('AVZ-LMT-900');
-  const [pubModelName, setPubModelName] = useState('Avizaa Touring E-Bike Pack 900Wh');
+  const [pubModelName, setPubModelName] = useState('Touring E-Bike Pack 900Wh');
   const [pubCategory, setPubCategory] = useState<BatteryCategory>('LMT');
   const [pubCapacityKwh, setPubCapacityKwh] = useState('0.90');
   const [pubHasBms, setPubHasBms] = useState(true);
@@ -158,33 +177,36 @@ export function ManufacturerPortalPage({
   const [publishing, setPublishing] = useState(false);
   const [publishedResult, setPublishedResult] = useState<TenantPassportSummary | null>(null);
 
-  // Tab 6: Commercial Audit Leads Inbox (TENANT_ADMIN)
-  const [leads, setLeads] = useState<ComplianceLeadRecord[]>([]);
-  const [loadingLeads, setLoadingLeads] = useState(false);
-  const [leadsError, setLeadsError] = useState<string | null>(null);
-
   const authorized = isManufacturerRole(session);
-  const isTenantAdmin = session?.user.role === 'TENANT_ADMIN';
+  const isPlatformAdmin = Boolean(session?.user.isPlatformAdmin);
 
   useEffect(() => {
-    document.title = 'Manufacturer Compliance Portal — Avizaa DPP';
+    document.title = 'Brand & Manufacturer Workspace — Avizaa DPP';
     fetchCatalog().then(setCatalog).catch(() => undefined);
   }, []);
+
+  async function refreshWorkspaceData(token: string) {
+    const [list, modelList, settingsObj] = await Promise.all([
+      fetchTenantPassports(token),
+      fetchTenantModels(token).catch(() => []),
+      fetchTenantSettings(token).catch(() => null),
+    ]);
+    setPassports(list);
+    setModels(modelList);
+    if (settingsObj) setTenantSettings(settingsObj);
+    if (list.length > 0 && !selectedPassportId) {
+      setSelectedPassportId(list[0].id);
+      setMergeTargetPassportId(list[0].id);
+    }
+  }
 
   useEffect(() => {
     if (!authorized || !session) return;
     setLoadingPassports(true);
     setPortalError(null);
 
-    fetchTenantPassports(session.token)
-      .then((list) => {
-        setPassports(list);
-        if (list.length > 0 && !selectedPassportId) {
-          setSelectedPassportId(list[0].id);
-          setMergeTargetPassportId(list[0].id);
-        }
-      })
-      .catch((err) => setPortalError(err instanceof Error ? err.message : 'Unable to load passports.'))
+    refreshWorkspaceData(session.token)
+      .catch((err) => setPortalError(err instanceof Error ? err.message : 'Unable to load workspace.'))
       .finally(() => setLoadingPassports(false));
   }, [authorized, session?.token]);
 
@@ -197,38 +219,36 @@ export function ManufacturerPortalPage({
       .finally(() => setLoadingGap(false));
   }, [authorized, session?.token, selectedPassportId]);
 
-  useEffect(() => {
-    if (!isTenantAdmin || !session || activeTab !== 'LEADS') return;
-    setLoadingLeads(true);
-    setLeadsError(null);
-    fetchComplianceLeads(session.token)
-      .then(setLeads)
-      .catch((err) => setLeadsError(err instanceof Error ? err.message : 'Unable to load audit leads.'))
-      .finally(() => setLoadingLeads(false));
-  }, [isTenantAdmin, session?.token, activeTab]);
-
   if (!authorized || !session) {
     return (
       <main className="page-shell">
         <section className="hero-dark">
-          <p className="hero-eyebrow">Avizaa DPP · Manufacturer Workspace</p>
-          <h1 className="hero-title">Manufacturer Portal</h1>
+          <p className="hero-eyebrow">Avizaa DPP · Multi-Tenant SaaS Workspace</p>
+          <h1 className="hero-title">Brand &amp; Importer Portal</h1>
           <p className="hero-subtitle" style={{ marginBottom: 20 }}>
-            Import battery PDF datasheets with AI, run EU compliance readiness checks, mint factory QR batches, and
-            publish verified passports.
+            Import battery PDF datasheets with AI, run EU 2023/1542 readiness checks, mint factory QR batches,
+            white-label your public passports, and export EU Central Registry payloads.
           </p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <button id="btn-portal-signin" type="button" className="btn btn-hero" onClick={onOpenLogin}>
-              Sign In to Portal →
+              Sign In to Workspace →
             </button>
-            <button type="button" className="btn btn-ghost-dark" onClick={() => onNavigate('/')}>
-              ← Back to Passports
+            <button
+              id="btn-portal-signup"
+              type="button"
+              className="btn btn-ghost-dark"
+              onClick={() => onNavigate('/signup')}
+            >
+              Start Free Pilot Workspace →
+            </button>
+            <button type="button" className="btn btn-ghost-dark" onClick={() => onNavigate('/lookup')}>
+              Lookup Public Passports
             </button>
           </div>
           {session && (
             <p style={{ marginTop: 14, fontSize: '0.82rem', color: 'hsl(42, 90%, 78%)' }}>
-              Signed in as <strong>{session.user.role}</strong> ({session.user.email}). Switch to a manufacturer admin
-              account (e.g. <code>admin@avizaa.com</code>) to manage passports.
+              Signed in as <strong>{session.user.role}</strong> ({session.user.email}). Sign in with a brand workspace
+              account or create a free pilot workspace to issue passports.
             </p>
           )}
         </section>
@@ -237,6 +257,60 @@ export function ManufacturerPortalPage({
   }
 
   const selectedPassport = passports.find((p) => p.id === selectedPassportId) ?? null;
+
+  async function handleTogglePublish(passport: TenantPassportSummary) {
+    if (!session) return;
+    setPortalError(null);
+    setPortalNotice(null);
+    try {
+      const nextState = !passport.isPublished;
+      await updateTenantPassport(passport.id, { isPublished: nextState }, session.token);
+      await refreshWorkspaceData(session.token);
+      setPortalNotice(
+        `${passport.modelName} (${passport.serialNumber}) is now ${nextState ? 'Published (live on GS1 Digital Link)' : 'Draft (hidden from public scans)'}.`,
+      );
+    } catch (err) {
+      setPortalError(err instanceof Error ? err.message : 'Unable to update passport status.');
+    }
+  }
+
+  async function handleDeletePassport(passport: TenantPassportSummary) {
+    if (!session) return;
+    if (
+      !window.confirm(
+        `Delete passport ${passport.modelName} (${passport.gtin} / ${passport.serialNumber})? This permanently removes the serialized record.`,
+      )
+    ) {
+      return;
+    }
+    setPortalError(null);
+    setPortalNotice(null);
+    try {
+      await deleteTenantPassport(passport.id, session.token);
+      if (selectedPassportId === passport.id) {
+        setSelectedPassportId(null);
+        setActiveGapReport(null);
+      }
+      await refreshWorkspaceData(session.token);
+      setPortalNotice(`Deleted passport ${passport.serialNumber}.`);
+    } catch (err) {
+      setPortalError(err instanceof Error ? err.message : 'Unable to delete passport.');
+    }
+  }
+
+  async function handleRegistryExport(format: 'csv' | 'jsonld') {
+    if (!session) return;
+    setExportingRegistry(true);
+    setPortalError(null);
+    try {
+      const filename = await downloadEuRegistryExport(format, session.token);
+      setPortalNotice(`Downloaded EU Central Registry export (${filename}).`);
+    } catch (err) {
+      setPortalError(err instanceof Error ? err.message : 'Unable to export EU Registry dataset.');
+    } finally {
+      setExportingRegistry(false);
+    }
+  }
 
   async function handleSaveGapQuickFill(fields: UpsertFieldPayload[]) {
     if (!selectedPassportId || !session) return;
@@ -416,8 +490,7 @@ export function ManufacturerPortalPage({
       );
 
       setPublishedResult(created);
-      const updatedList = await fetchTenantPassports(session.token);
-      setPassports(updatedList);
+      await refreshWorkspaceData(session.token);
       setSelectedPassportId(created.id);
       setPubSerial(`SN${Date.now().toString().slice(-6)}`);
       setPortalNotice(`Published EU Battery Passport ${created.modelName} (${created.uniqueIdentifier}).`);
@@ -433,22 +506,28 @@ export function ManufacturerPortalPage({
       <section className="hero-dark">
         <div className="hero-layout hero-layout--passport">
           <div>
-            <p className="hero-eyebrow">{session.user.organizationName} · Workspace</p>
-            <h1 className="hero-title">Manufacturer Portal</h1>
+            <p className="hero-eyebrow">
+              {tenantSettings?.name || session.user.organizationName} · Brand Workspace
+            </p>
+            <h1 className="hero-title">Battery Passport Workspace</h1>
             <p className="hero-subtitle">
-              Manage battery passports, import PDF datasheets with AI, mint factory QR batches, and track EU 2027
-              compliance.
+              Manage battery models &amp; serialized passports, import PDF datasheets with AI, mint factory QR batches,
+              and export EU Central Registry payloads.
             </p>
           </div>
           <div className="hero-actions-col">
-            <span className="tier-chip tier-chip--legitimate">EU Mandate: 18 Feb 2027</span>
+            <span className="tier-chip tier-chip--legitimate">
+              {tenantSettings ? `${tenantSettings.planTier} Plan` : 'EU Mandate: 18 Feb 2027'}
+            </span>
             <span style={{ fontSize: '0.78rem', color: 'var(--text-on-dark-muted)' }}>
-              {passports.length} active passport{passports.length === 1 ? '' : 's'}
+              {passports.length}
+              {tenantSettings ? ` / ${tenantSettings.passportQuota.toLocaleString()}` : ''} passport
+              {passports.length === 1 ? '' : 's'} · {models.length} model{models.length === 1 ? '' : 's'}
             </span>
           </div>
         </div>
 
-        <div className="portal-tab-bar" role="tablist" aria-label="Manufacturer Portal sections">
+        <div className="portal-tab-bar" role="tablist" aria-label="Workspace sections">
           <button
             id="tab-portal-passports"
             type="button"
@@ -499,16 +578,26 @@ export function ManufacturerPortalPage({
           >
             Batch Mint &amp; QR
           </button>
-          {isTenantAdmin && (
+          <button
+            id="tab-portal-settings"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'SETTINGS'}
+            className={`portal-tab ${activeTab === 'SETTINGS' ? 'portal-tab--active' : ''}`}
+            onClick={() => setActiveTab('SETTINGS')}
+          >
+            Settings &amp; API
+          </button>
+          {isPlatformAdmin && (
             <button
-              id="tab-portal-leads"
+              id="tab-portal-platform-admin"
               type="button"
               role="tab"
-              aria-selected={activeTab === 'LEADS'}
-              className={`portal-tab ${activeTab === 'LEADS' ? 'portal-tab--active' : ''}`}
-              onClick={() => setActiveTab('LEADS')}
+              aria-selected={activeTab === 'PLATFORM_ADMIN'}
+              className={`portal-tab ${activeTab === 'PLATFORM_ADMIN' ? 'portal-tab--active' : ''}`}
+              onClick={() => setActiveTab('PLATFORM_ADMIN')}
             >
-              Audit Leads{leads.length > 0 ? ` (${leads.length})` : ''}
+              Platform Admin
             </button>
           )}
         </div>
@@ -517,26 +606,82 @@ export function ManufacturerPortalPage({
       {portalError && <div className="alert-error">{portalError}</div>}
       {portalNotice && <div className="alert-success">{portalNotice}</div>}
 
-      {/* TAB 1: TENANT PASSPORTS & GAP REPORTS */}
+      {/* TAB 1: TENANT MODELS, PASSPORTS & GAP REPORTS */}
       {activeTab === 'PASSPORTS' && (
         <div className="portal-stack">
+          {models.length > 0 && (
+            <section className="portal-card">
+              <div className="directory-section-header" style={{ marginTop: 0 }}>
+                <div>
+                  <h2>Battery Models ({models.length})</h2>
+                  <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+                    Model-level master specs roll down into serialized factory units.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setActiveTab('BATCH')}
+                >
+                  Mint Serial Batch →
+                </button>
+              </div>
+              <div className="models-strip">
+                {models.map((m) => (
+                  <div key={m.id} className="model-summary-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
+                      <span className="badge badge--li">{m.batteryCategory === 'INDUSTRIAL_GT_2KWH' ? 'Industrial' : m.batteryCategory}</span>
+                      <span style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                        {m.publishedCount}/{m.unitCount} live
+                      </span>
+                    </div>
+                    <h3>{m.modelName}</h3>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                      GTIN <code>{m.gtin}</code> · {m.capacityKwh} kWh
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           <section className="portal-card">
             <div className="directory-section-header" style={{ marginTop: 0 }}>
-              <h2>Your Battery Passports</h2>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => setActiveTab('PUBLISH')}
-              >
-                + New Passport
-              </button>
+              <h2>Serialized Battery Passports ({passports.length})</h2>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  id="btn-export-registry-csv"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={exportingRegistry || passports.length === 0}
+                  onClick={() => void handleRegistryExport('csv')}
+                >
+                  EU Registry CSV ↓
+                </button>
+                <button
+                  id="btn-export-registry-jsonld"
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={exportingRegistry || passports.length === 0}
+                  onClick={() => void handleRegistryExport('jsonld')}
+                >
+                  EU JSON-LD ↓
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setActiveTab('PUBLISH')}
+                >
+                  + New Passport
+                </button>
+              </div>
             </div>
 
             {loadingPassports ? (
               <p style={{ color: 'var(--text-secondary)' }}>Loading passports…</p>
             ) : passports.length === 0 ? (
               <p style={{ color: 'var(--text-secondary)' }}>
-                No passports yet. Import a PDF datasheet or create your first battery passport.
+                No passports yet. Import a PDF datasheet or create your first battery passport to get started on your Free Pilot.
               </p>
             ) : (
               <div className="directory-grid">
@@ -577,7 +722,7 @@ export function ManufacturerPortalPage({
 
                       <div className="passport-card-path">{gs1Path}</div>
 
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 'auto' }}>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 'auto' }}>
                         <button
                           type="button"
                           className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
@@ -600,6 +745,20 @@ export function ManufacturerPortalPage({
                         >
                           QR
                         </a>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void handleTogglePublish(p)}
+                        >
+                          {p.isPublished ? 'Unpublish' : 'Publish'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() => void handleDeletePassport(p)}
+                        >
+                          Delete
+                        </button>
                       </div>
                     </article>
                   );
@@ -1222,147 +1381,25 @@ export function ManufacturerPortalPage({
           token={session.token}
           onNavigate={onNavigate}
           onBatchMinted={() => {
-            fetchTenantPassports(session.token).then(setPassports).catch(() => undefined);
+            void refreshWorkspaceData(session.token);
           }}
         />
       )}
 
-      {/* TAB 6: COMMERCIAL AUDIT LEADS INBOX (TENANT_ADMIN) */}
-      {activeTab === 'LEADS' && isTenantAdmin && (
-        <div className="portal-stack">
-          <section className="portal-card">
-            <div className="directory-section-header" style={{ marginTop: 0 }}>
-              <div>
-                <h2>Commercial EU Feb 2027 Audit Leads ({leads.length})</h2>
-                <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-                  Inbound compliance gap audit &amp; onboarding inquiries captured via <code>/pricing</code>.
-                </p>
-              </div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={loadingLeads}
-                  onClick={() => {
-                    setLoadingLeads(true);
-                    setLeadsError(null);
-                    fetchComplianceLeads(session.token)
-                      .then(setLeads)
-                      .catch((err) =>
-                        setLeadsError(err instanceof Error ? err.message : 'Unable to refresh leads.'),
-                      )
-                      .finally(() => setLoadingLeads(false));
-                  }}
-                >
-                  {loadingLeads ? 'Refreshing…' : 'Refresh'}
-                </button>
-                <button
-                  id="btn-export-leads-csv"
-                  type="button"
-                  className="btn btn-primary"
-                  disabled={leads.length === 0}
-                  onClick={() => {
-                    const escape = (v: string) =>
-                      /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
-                    const header =
-                      'createdAt,fullName,companyName,workEmail,batteryCategory,annualVolume,planInterest,status,notes';
-                    const rows = leads.map((l) =>
-                      [
-                        l.createdAt,
-                        l.fullName,
-                        l.companyName,
-                        l.workEmail,
-                        l.batteryCategory,
-                        l.annualVolume,
-                        l.planInterest,
-                        l.status,
-                        l.notes,
-                      ]
-                        .map((c) => escape(String(c ?? '')))
-                        .join(','),
-                    );
-                    const blob = new Blob([[header, ...rows].join('\r\n')], {
-                      type: 'text/csv;charset=utf-8',
-                    });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `avizaa-dpp-leads-${new Date().toISOString().slice(0, 10)}.csv`;
-                    document.body.appendChild(a);
-                    a.click();
-                    a.remove();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  }}
-                >
-                  Export Leads CSV ↓
-                </button>
-              </div>
-            </div>
+      {/* TAB 6: CUSTOMER WORKSPACE SETTINGS, WHITE-LABEL BRANDING, API KEYS & TEAM */}
+      {activeTab === 'SETTINGS' && (
+        <WorkspaceSettingsPanel
+          token={session.token}
+          userRole={session.user.role}
+          settings={tenantSettings}
+          onSettingsUpdated={(next) => setTenantSettings(next)}
+          onNavigate={onNavigate}
+        />
+      )}
 
-            {leadsError && <div className="alert-error" style={{ marginTop: 12 }}>{leadsError}</div>}
-
-            {loadingLeads ? (
-              <p style={{ color: 'var(--text-secondary)', marginTop: 14 }}>Loading audit leads…</p>
-            ) : leads.length === 0 ? (
-              <div style={{ marginTop: 14, color: 'var(--text-secondary)' }}>
-                No inbound audit requests yet. Share{' '}
-                <a
-                  href="/pricing"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/pricing');
-                  }}
-                >
-                  /pricing
-                </a>{' '}
-                with battery brands and importers to start capturing EU Feb 2027 compliance leads.
-              </div>
-            ) : (
-              <div className="table-scroll-wrap" style={{ marginTop: 14 }}>
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Submitted</th>
-                      <th>Contact</th>
-                      <th>Company</th>
-                      <th>Category &amp; Volume</th>
-                      <th>Plan Interest</th>
-                      <th>Notes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leads.map((lead) => (
-                      <tr key={lead.id}>
-                        <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                          {lead.createdAt.slice(0, 16).replace('T', ' ')}
-                        </td>
-                        <td>
-                          <strong>{lead.fullName}</strong>
-                          <div style={{ fontSize: '0.8rem' }}>
-                            <a href={`mailto:${lead.workEmail}`}>{lead.workEmail}</a>
-                          </div>
-                        </td>
-                        <td>{lead.companyName}</td>
-                        <td>
-                          <span className="badge badge--li">{lead.batteryCategory}</span>
-                          <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-                            {lead.annualVolume}
-                          </div>
-                        </td>
-                        <td>
-                          <span className="badge badge--public">{lead.planInterest}</span>
-                        </td>
-                        <td style={{ maxWidth: 260, fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                          {lead.notes || '—'}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </div>
+      {/* TAB 7: PLATFORM OPERATOR CONSOLE (STRICTLY AVIZAA PLATFORM ADMINS ONLY) */}
+      {activeTab === 'PLATFORM_ADMIN' && isPlatformAdmin && (
+        <PlatformAdminPanel token={session.token} onNavigate={onNavigate} />
       )}
     </main>
   );

@@ -8,6 +8,8 @@ import {
   type ComplianceLeadInput,
   type CreatePassportInput,
   type ExtractDatasheetRequest,
+  type RegisterTenantInput,
+  type TenantSettings,
   type UpsertFieldPayload,
 } from '@avizaa/dpp-core';
 
@@ -37,11 +39,41 @@ export const fetchPassportByGs1 = (
   token: string | null,
 ) => webDppClient.fetchPassportByGs1(gtin, batch, serial, token);
 export const loginAccount = (email: string, password: string) => webDppClient.login(email, password);
+export const registerTenantAccount = (payload: RegisterTenantInput) => webDppClient.registerTenant(payload);
+export const changeAccountPassword = (currentPassword: string, newPassword: string, token: string) =>
+  webDppClient.changePassword(currentPassword, newPassword, token);
+
 export const fetchTenantPassports = (token: string) => webDppClient.fetchTenantPassports(token);
+export const fetchTenantModels = (token: string) => webDppClient.fetchTenantModels(token);
+export const fetchTenantSettings = (token: string) => webDppClient.fetchTenantSettings(token);
+export const updateTenantSettings = (
+  patch: Partial<Pick<TenantSettings, 'name' | 'eoriNumber' | 'brandLogoUrl' | 'brandAccentHex' | 'supportEmail' | 'websiteUrl'>>,
+  token: string,
+) => webDppClient.updateTenantSettings(patch, token);
+
+export const fetchTenantApiKeys = (token: string) => webDppClient.fetchTenantApiKeys(token);
+export const createTenantApiKey = (label: string, token: string) =>
+  webDppClient.createTenantApiKey(label, token);
+export const revokeTenantApiKey = (id: string, token: string) =>
+  webDppClient.revokeTenantApiKey(id, token);
+
+export const fetchTenantTeam = (token: string) => webDppClient.fetchTenantTeam(token);
+export const addTenantTeamMember = (
+  payload: { email: string; password: string; role: 'TENANT_ADMIN' | 'TENANT_EDITOR' },
+  token: string,
+) => webDppClient.addTenantTeamMember(payload, token);
+
 export const fetchPassportGapReport = (passportId: string, token: string) =>
   webDppClient.fetchPassportGapReport(passportId, token);
 export const createTenantPassport = (payload: CreatePassportInput, token: string) =>
   webDppClient.createTenantPassport(payload, token);
+export const updateTenantPassport = (
+  passportId: string,
+  patch: { isPublished?: boolean; batteryStatus?: string; modelName?: string },
+  token: string,
+) => webDppClient.updatePassport(passportId, patch, token);
+export const deleteTenantPassport = (passportId: string, token: string) =>
+  webDppClient.deletePassport(passportId, token);
 export const upsertPassportFields = (
   passportId: string,
   fields: UpsertFieldPayload[],
@@ -66,12 +98,32 @@ export const submitComplianceLead = (payload: ComplianceLeadInput) =>
   webDppClient.submitComplianceLead(payload);
 export const fetchComplianceLeads = (token: string) =>
   webDppClient.fetchComplianceLeads(token);
+export const updateComplianceLeadStatus = (leadId: string, status: string, token: string) =>
+  webDppClient.updateLeadStatus(leadId, status, token);
+export const deleteComplianceLead = (leadId: string, token: string) =>
+  webDppClient.deleteLead(leadId, token);
+export const fetchPlatformTenants = (token: string) =>
+  webDppClient.fetchPlatformTenants(token);
+export const updatePlatformTenant = (
+  tenantId: string,
+  patch: { planTier?: string; passportQuota?: number; status?: string },
+  token: string,
+) => webDppClient.updatePlatformTenant(tenantId, patch, token);
 
 export async function downloadBatchQrZip(
   payload: BatchQrZipRequest,
   token: string,
 ): Promise<string> {
   const { blob, filename } = await webDppClient.exportBatchQrZipBlob(payload, token);
+  triggerBrowserBlobDownload(blob, filename);
+  return filename;
+}
+
+export async function downloadEuRegistryExport(
+  format: 'csv' | 'jsonld',
+  token: string,
+): Promise<string> {
+  const { blob, filename } = await webDppClient.exportEuRegistryBlob(format, token);
   triggerBrowserBlobDownload(blob, filename);
   return filename;
 }

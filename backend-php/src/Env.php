@@ -104,4 +104,14 @@ final class Env
     {
         return max(1, min(25, $this->getInt('MAX_PDF_UPLOAD_MB', 10))) * 1024 * 1024;
     }
+
+    public function platformAdminEmails(): string
+    {
+        return trim($this->get('PLATFORM_ADMIN_EMAILS', 'admin@avizaa.com'));
+    }
+
+    public function leadNotifyEmail(): string
+    {
+        return trim($this->get('LEAD_NOTIFY_EMAIL', 'support@avizaa.com'));
+    }
 }

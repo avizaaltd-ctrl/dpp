@@ -13,6 +13,7 @@ require_once __DIR__ . '/QrGenerator.php';
 require_once __DIR__ . '/ZipBuilder.php';
 require_once __DIR__ . '/LlmClient.php';
 require_once __DIR__ . '/PassportRepo.php';
+require_once __DIR__ . '/PlatformHandler.php';
 require_once __DIR__ . '/Router.php';
 
 /**

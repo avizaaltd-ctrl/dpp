@@ -17,6 +17,8 @@ const EnvSchema = z.object({
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   MAX_PDF_UPLOAD_MB: z.coerce.number().positive().max(25).default(10),
   FRONTEND_DIST_PATH: z.string().default('../frontend/dist'),
+  PLATFORM_ADMIN_EMAILS: z.string().default('admin@avizaa.com'),
+  LEAD_NOTIFY_EMAIL: z.string().default('support@avizaa.com'),
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;

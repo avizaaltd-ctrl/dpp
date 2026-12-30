@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace AvizaaDpp;
 
 use PDO;
+use PDOException;
 use RuntimeException;
 
 /**
@@ -14,6 +15,7 @@ final class Database
 {
     public readonly PDO $pdo;
     public readonly string $dialect;
+    private bool $saasSchemaEnsured = false;
 
     public function __construct(Env $env)
     {
@@ -295,6 +297,68 @@ SQL;
                 PRIMARY KEY (id),
                 KEY idx_leads_created (created_at),
                 KEY idx_leads_email (work_email)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+    }
+
+    /**
+     * Idempotently adds Phase A/B SaaS columns (branding, quotas) and tenant_api_keys table
+     * so live IONOS MySQL upgrades require zero manual SQL execution.
+     */
+    public function ensureSaaSSchema(): void
+    {
+        if ($this->saasSchemaEnsured) {
+            return;
+        }
+        $this->saasSchemaEnsured = true;
+        $tenantCols = [
+            'plan_tier' => "VARCHAR(32) NOT NULL DEFAULT 'PILOT'",
+            'passport_quota' => 'INTEGER NOT NULL DEFAULT 10',
+            'brand_logo_url' => 'VARCHAR(512) NULL',
+            'brand_accent_hex' => 'VARCHAR(16) NULL',
+            'support_email' => 'VARCHAR(255) NULL',
+            'website_url' => 'VARCHAR(512) NULL',
+        ];
+        foreach ($tenantCols as $col => $def) {
+            try {
+                $this->pdo->exec("ALTER TABLE tenants ADD COLUMN {$col} {$def}");
+            } catch (PDOException) {
+                // Column already exists — safe no-op
+            }
+        }
+
+        if ($this->dialect === 'sqlite') {
+            $this->pdo->exec(
+                "CREATE TABLE IF NOT EXISTS tenant_api_keys (
+                    id CHAR(36) PRIMARY KEY,
+                    tenant_id CHAR(36) NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+                    label VARCHAR(120) NOT NULL,
+                    key_prefix VARCHAR(32) NOT NULL,
+                    key_hash VARCHAR(64) NOT NULL UNIQUE,
+                    scopes VARCHAR(255) NOT NULL DEFAULT 'bms:write,passports:write,passports:read',
+                    last_used_at TEXT NULL,
+                    revoked_at TEXT NULL,
+                    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )"
+            );
+            return;
+        }
+
+        $this->pdo->exec(
+            "CREATE TABLE IF NOT EXISTS tenant_api_keys (
+                id           CHAR(36)     NOT NULL,
+                tenant_id    CHAR(36)     NOT NULL,
+                label        VARCHAR(120) NOT NULL,
+                key_prefix   VARCHAR(32)  NOT NULL,
+                key_hash     VARCHAR(64)  NOT NULL,
+                scopes       VARCHAR(255) NOT NULL DEFAULT 'bms:write,passports:write,passports:read',
+                last_used_at TIMESTAMP    NULL,
+                revoked_at   TIMESTAMP    NULL,
+                created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_api_keys_hash (key_hash),
+                KEY idx_api_keys_tenant (tenant_id),
+                CONSTRAINT fk_api_keys_tenant FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
         );
     }

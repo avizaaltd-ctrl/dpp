@@ -582,7 +582,7 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(crossZip.status).toBe(404);
   });
 
-  it('captures public compliance audit leads and restricts GET /api/v1/leads to TENANT_ADMIN', async () => {
+  it('captures public compliance audit leads and strictly isolates leads & platform tenants to PLATFORM_ADMIN (blocking customer TENANT_ADMINs)', async () => {
     const submitRes = await request(app)
       .post('/api/v1/public/leads')
       .send({
@@ -597,8 +597,9 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(submitRes.status).toBe(201);
     expect(submitRes.body.status).toBe('RECEIVED');
     expect(submitRes.body.leadId).toBeTruthy();
+    const leadId = submitRes.body.leadId as string;
 
-    // Unauthenticated & non-admin (REPAIRER) cannot read leads inbox
+    // Unauthenticated, REPAIRER, AND regular customer TENANT_ADMIN (Tenant B) must ALL be blocked from leads & platform tenants
     const unauthLeads = await request(app).get('/api/v1/leads');
     expect(unauthLeads.status).toBe(401);
 
@@ -607,7 +608,18 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
       .set('Authorization', `Bearer ${repairerToken}`);
     expect(repairerLeads.status).toBe(403);
 
-    // TENANT_ADMIN reads captured lead cleanly
+    const customerTenantLeads = await request(app)
+      .get('/api/v1/leads')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(customerTenantLeads.status).toBe(403);
+    expect(customerTenantLeads.body.error).toBe('PLATFORM_ADMIN_REQUIRED');
+
+    const customerPlatformTenants = await request(app)
+      .get('/api/v1/platform/tenants')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(customerPlatformTenants.status).toBe(403);
+
+    // Platform Admin (admin@avizaa.com) reads, updates status, manages customer plans, and deletes lead
     const adminLeads = await request(app)
       .get('/api/v1/leads')
       .set('Authorization', `Bearer ${adminToken}`);
@@ -617,6 +629,185 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     );
     expect(matched).toBeDefined();
     expect(matched.companyName).toBe('Nordic E-Bike GmbH');
-    expect(matched.planInterest).toBe('Pro (£499/mo)');
+
+    const patchLead = await request(app)
+      .patch(`/api/v1/leads/${leadId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'CONTACTED' });
+    expect(patchLead.status).toBe(200);
+    expect(patchLead.body.status).toBe('CONTACTED');
+
+    const tenantsRes = await request(app)
+      .get('/api/v1/platform/tenants')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(tenantsRes.status).toBe(200);
+    const rivalTenant = tenantsRes.body.tenants.find(
+      (t: { slug: string }) => t.slug === 'rivalcell',
+    );
+    expect(rivalTenant).toBeDefined();
+
+    const upgradeRes = await request(app)
+      .patch(`/api/v1/platform/tenants/${rivalTenant.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ planTier: 'STARTER', passportQuota: 250 });
+    expect(upgradeRes.status).toBe(200);
+    expect(upgradeRes.body.tenant.planTier).toBe('STARTER');
+    expect(upgradeRes.body.tenant.passportQuota).toBe(250);
+
+    const delLead = await request(app)
+      .delete(`/api/v1/leads/${leadId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(delLead.status).toBe(200);
+    expect(delLead.body.deleted).toBe(true);
+  });
+
+  it('supports white-label tenant branding, permanent X-API-Key auth, models summary, EU Registry CSV/JSON-LD exports, team/password management, and passport PATCH/DELETE', async () => {
+    // 1. Update Tenant A white-label brand settings & confirm returned on public GS1 passport
+    const patchBrand = await request(app)
+      .patch('/api/v1/tenant/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Nordic Mobility Labs GmbH',
+        brandAccentHex: '#00AA88',
+        brandLogoUrl: 'https://dpp.avizaa.com/favicon.png',
+        supportEmail: 'compliance@nordiclabs.eu',
+        websiteUrl: 'https://nordiclabs.eu',
+      });
+    expect(patchBrand.status).toBe(200);
+    expect(patchBrand.body.tenant.brandAccentHex).toBe('#00AA88');
+
+    const publicGs1 = await request(app).get(`${DEMO_GS1}?format=json`);
+    expect(publicGs1.status).toBe(200);
+    expect(publicGs1.body.brand?.name).toBe('Nordic Mobility Labs GmbH');
+    expect(publicGs1.body.brand?.accentColor).toBe('#00AA88');
+    expect(publicGs1.body.brand?.supportEmail).toBe('compliance@nordiclabs.eu');
+
+    // 2. Models overview
+    const modelsRes = await request(app)
+      .get('/api/v1/tenant/models')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(modelsRes.status).toBe(200);
+    expect(modelsRes.body.models.length).toBeGreaterThanOrEqual(2);
+
+    // 3. Permanent API Key creation, authentication via X-API-Key, and revocation
+    const createKey = await request(app)
+      .post('/api/v1/tenant/api-keys')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ label: 'Factory MES CI Key' });
+    expect(createKey.status).toBe(201);
+    const rawApiKey = createKey.body.apiKey.plainTextKey as string;
+    const keyId = createKey.body.apiKey.id as string;
+    expect(rawApiKey.startsWith('avz_live_')).toBe(true);
+
+    const apiKeyPassports = await request(app)
+      .get('/api/v1/passports')
+      .set('X-API-Key', rawApiKey);
+    expect(apiKeyPassports.status).toBe(200);
+    expect(apiKeyPassports.body.passports.length).toBeGreaterThan(0);
+
+    const revokeKey = await request(app)
+      .delete(`/api/v1/tenant/api-keys/${keyId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(revokeKey.status).toBe(200);
+
+    const revokedCall = await request(app)
+      .get('/api/v1/passports')
+      .set('X-API-Key', rawApiKey);
+    expect(revokedCall.status).toBe(401);
+
+    // 4. EU Central Registry Export (CSV + JSON-LD)
+    const csvExport = await request(app)
+      .get('/api/v1/passports/registry-export?format=csv')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(csvExport.status).toBe(200);
+    expect(csvExport.headers['content-type']).toContain('text/csv');
+    expect(csvExport.text).toContain('uniqueIdentifier,gs1DigitalLink,gtin,batchLot,serialNumber');
+    expect(csvExport.text).toContain('04012345678901');
+
+    const jsonLdExport = await request(app)
+      .get('/api/v1/passports/registry-export?format=jsonld')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(jsonLdExport.status).toBe(200);
+    expect(jsonLdExport.headers['content-type']).toContain('application/ld+json');
+    const jsonLd = JSON.parse(jsonLdExport.text);
+    expect(jsonLd.standard).toContain('2023/1542');
+    expect(jsonLd.totalPassports).toBeGreaterThan(0);
+
+    // 5. Team member creation & Password rotation (on Tenant B so adminToken stays untouched)
+    const addTeam = await request(app)
+      .post('/api/v1/tenant/team')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        email: 'engineer@rivalcell.fr',
+        password: 'TempPassword!2027',
+        role: 'TENANT_EDITOR',
+      });
+    expect(addTeam.status).toBe(201);
+
+    const listTeam = await request(app)
+      .get('/api/v1/tenant/team')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(listTeam.status).toBe(200);
+    expect(listTeam.body.members.some((m: { email: string }) => m.email === 'engineer@rivalcell.fr')).toBe(true);
+
+    const engLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'engineer@rivalcell.fr', password: 'TempPassword!2027' });
+    expect(engLogin.status).toBe(200);
+
+    const changePw = await request(app)
+      .post('/api/v1/auth/change-password')
+      .set('Authorization', `Bearer ${engLogin.body.token}`)
+      .send({ currentPassword: 'TempPassword!2027', newPassword: 'RotatedPassword!2027' });
+    expect(changePw.status).toBe(200);
+
+    const relogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'engineer@rivalcell.fr', password: 'RotatedPassword!2027' });
+    expect(relogin.status).toBe(200);
+
+    // 6. Passport lifecycle PATCH (Draft toggle) & DELETE + cross-tenant block
+    const tempCreate = await request(app)
+      .post('/api/v1/passports')
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({
+        gtin: '04012345679922',
+        modelCode: 'RC-DEL-1',
+        modelName: 'RivalCell Lifecycle Test',
+        batteryCategory: 'LMT',
+        capacityKwh: 0.65,
+        hasBms: false,
+        batchLot: 'LIFECYCLE',
+        serialNumber: 'SNLC001',
+        isPublished: true,
+        fields: [],
+      });
+    expect(tempCreate.status).toBe(201);
+    const tempId = tempCreate.body.passport.id as string;
+
+    // Cross-tenant PATCH blocked
+    const crossPatch = await request(app)
+      .patch(`/api/v1/passports/${tempId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isPublished: false });
+    expect(crossPatch.status).toBe(404);
+
+    // Owner unpublishes -> public lookup returns 404
+    const unpub = await request(app)
+      .patch(`/api/v1/passports/${tempId}`)
+      .set('Authorization', `Bearer ${tenantBToken}`)
+      .send({ isPublished: false });
+    expect(unpub.status).toBe(200);
+    expect(unpub.body.passport.isPublished).toBe(false);
+
+    const hiddenCheck = await request(app).get('/01/04012345679922/10/LIFECYCLE/21/SNLC001?format=json');
+    expect(hiddenCheck.status).toBe(404);
+
+    // Owner deletes cleanly
+    const delPass = await request(app)
+      .delete(`/api/v1/passports/${tempId}`)
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(delPass.status).toBe(200);
+    expect(delPass.body.deleted).toBe(true);
   });
 });

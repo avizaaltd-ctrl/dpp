@@ -29,6 +29,7 @@ $app = \AvizaaDpp\bootstrapApp(
         'DB_DIALECT' => 'sqlite',
         'DATABASE_URL' => 'sqlite::memory:',
         'JWT_SECRET' => 'test-secret-key-for-ionos-php-suite-2027',
+        'PLATFORM_ADMIN_EMAILS' => 'admin@nordicvolt.eu',
         'LLM_API_KEY' => '',
     ],
     true
@@ -339,13 +340,170 @@ assertTrue(
 $repairerLeads = $router->handle('GET', '/api/v1/leads', ['authorization' => "Bearer $tokenRep"]);
 assertTrue($repairerLeads['status'] === 403, 'Non-admin (REPAIRER) is blocked with 403 from GET /api/v1/leads');
 
+$tenantBLeads = $router->handle('GET', '/api/v1/leads', ['authorization' => "Bearer $tokenB"]);
+assertTrue($tenantBLeads['status'] === 403, 'Regular customer TENANT_ADMIN (Tenant B) is blocked with 403 from GET /api/v1/leads');
+
+$tenantBPlatform = $router->handle('GET', '/api/v1/platform/tenants', ['authorization' => "Bearer $tokenB"]);
+assertTrue($tenantBPlatform['status'] === 403, 'Regular customer TENANT_ADMIN (Tenant B) is blocked with 403 from GET /api/v1/platform/tenants');
+
 $adminLeads = $router->handle('GET', '/api/v1/leads', ['authorization' => "Bearer $tokenA"]);
 $adminLeadsBody = json_decode($adminLeads['body'], true);
+$leadId = (string) ($leadBody['leadId'] ?? '');
 assertTrue(
     $adminLeads['status'] === 200
     && count($adminLeadsBody['leads'] ?? []) >= 1
     && ($adminLeadsBody['leads'][0]['workEmail'] ?? '') === 'elena@nordicebike.de',
-    'TENANT_ADMIN retrieves captured compliance audit leads from GET /api/v1/leads'
+    'PLATFORM_ADMIN retrieves captured compliance audit leads from GET /api/v1/leads'
+);
+
+$patchLead = $router->handle('PATCH', "/api/v1/leads/$leadId", ['authorization' => "Bearer $tokenA"], [], [
+    'status' => 'CONTACTED',
+]);
+assertTrue(
+    $patchLead['status'] === 200 && (json_decode($patchLead['body'], true)['status'] ?? '') === 'CONTACTED',
+    'PLATFORM_ADMIN updates compliance lead status via PATCH /api/v1/leads/:id'
+);
+
+$platformTenants = $router->handle('GET', '/api/v1/platform/tenants', ['authorization' => "Bearer $tokenA"]);
+$platformTenantsBody = json_decode($platformTenants['body'], true);
+$tenantBId = '';
+foreach ($platformTenantsBody['tenants'] ?? [] as $t) {
+    if (($t['slug'] ?? '') === 'otherbattery') {
+        $tenantBId = (string) $t['id'];
+    }
+}
+assertTrue($platformTenants['status'] === 200 && $tenantBId !== '', 'PLATFORM_ADMIN lists all customer tenants');
+
+$upgradeTenant = $router->handle('PATCH', "/api/v1/platform/tenants/$tenantBId", ['authorization' => "Bearer $tokenA"], [], [
+    'planTier' => 'STARTER',
+    'passportQuota' => 250,
+]);
+$upgradeTenantBody = json_decode($upgradeTenant['body'], true);
+assertTrue(
+    $upgradeTenant['status'] === 200
+    && ($upgradeTenantBody['tenant']['planTier'] ?? '') === 'STARTER'
+    && (int) ($upgradeTenantBody['tenant']['passportQuota'] ?? 0) === 250,
+    'PLATFORM_ADMIN upgrades customer tenant planTier & passportQuota'
+);
+
+$delLead = $router->handle('DELETE', "/api/v1/leads/$leadId", ['authorization' => "Bearer $tokenA"]);
+assertTrue($delLead['status'] === 200, 'PLATFORM_ADMIN deletes compliance lead via DELETE /api/v1/leads/:id');
+
+// 15. White-Label Tenant Branding & Public GS1 Brand Attribution
+$patchBrand = $router->handle('PATCH', '/api/v1/tenant/settings', ['authorization' => "Bearer $tokenA"], [], [
+    'name' => 'NordicVolt Energy AG',
+    'brandAccentHex' => '#00AA88',
+    'brandLogoUrl' => 'https://dpp.avizaa.com/favicon.png',
+    'supportEmail' => 'compliance@nordicvolt.eu',
+    'websiteUrl' => 'https://nordicvolt.eu',
+]);
+assertTrue(
+    $patchBrand['status'] === 200
+    && (json_decode($patchBrand['body'], true)['tenant']['brandAccentHex'] ?? '') === '#00AA88',
+    'Tenant updates white-label brand settings via PATCH /api/v1/tenant/settings'
+);
+
+$pubBrandCheck = $router->handle('GET', '/01/04012345678901/10/BATCH2027A/21/SN000142', [], ['format' => 'json']);
+$pubBrandBody = json_decode($pubBrandCheck['body'], true);
+assertTrue(
+    $pubBrandCheck['status'] === 200
+    && ($pubBrandBody['brand']['name'] ?? '') === 'NordicVolt Energy AG'
+    && ($pubBrandBody['brand']['accentColor'] ?? '') === '#00AA88',
+    'Public GS1 passport response includes customer white-label brand metadata'
+);
+
+// 16. Battery Models Summary
+$modelsRes = $router->handle('GET', '/api/v1/tenant/models', ['authorization' => "Bearer $tokenA"]);
+$modelsBody = json_decode($modelsRes['body'], true);
+assertTrue(
+    $modelsRes['status'] === 200 && count($modelsBody['models'] ?? []) >= 1,
+    'GET /api/v1/tenant/models lists tenant battery models with serialized counts'
+);
+
+// 17. Permanent Tenant API Keys (X-API-Key) & Revocation
+$createKey = $router->handle('POST', '/api/v1/tenant/api-keys', ['authorization' => "Bearer $tokenA"], [], [
+    'label' => 'Factory MES Key',
+]);
+$createKeyBody = json_decode($createKey['body'], true);
+$rawKey = (string) ($createKeyBody['apiKey']['plainTextKey'] ?? '');
+$keyId = (string) ($createKeyBody['apiKey']['id'] ?? '');
+assertTrue($createKey['status'] === 201 && str_starts_with($rawKey, 'avz_live_'), 'Creates permanent tenant API key (avz_live_...)');
+
+$apiKeyAuthCall = $router->handle('GET', '/api/v1/passports', ['x-api-key' => $rawKey]);
+assertTrue($apiKeyAuthCall['status'] === 200, 'Authenticates GET /api/v1/passports using X-API-Key header');
+
+$revokeKey = $router->handle('DELETE', "/api/v1/tenant/api-keys/$keyId", ['authorization' => "Bearer $tokenA"]);
+assertTrue($revokeKey['status'] === 200, 'Revokes tenant API key');
+
+$revokedCall = $router->handle('GET', '/api/v1/passports', ['x-api-key' => $rawKey]);
+assertTrue($revokedCall['status'] === 401, 'Revoked X-API-Key is rejected with 401');
+
+// 18. EU Central Registry Export (CSV + JSON-LD)
+$regCsv = $router->handle('GET', '/api/v1/passports/registry-export', ['authorization' => "Bearer $tokenA"], ['format' => 'csv']);
+assertTrue(
+    $regCsv['status'] === 200
+    && str_contains($regCsv['headers']['Content-Type'] ?? '', 'text/csv')
+    && str_contains($regCsv['body'], 'uniqueIdentifier,gs1DigitalLink,gtin,batchLot,serialNumber'),
+    'Exports EU DPP Central Registry CSV payload'
+);
+
+$regJsonLd = $router->handle('GET', '/api/v1/passports/registry-export', ['authorization' => "Bearer $tokenA"], ['format' => 'jsonld']);
+$regJsonLdBody = json_decode($regJsonLd['body'], true);
+assertTrue(
+    $regJsonLd['status'] === 200
+    && str_contains($regJsonLd['headers']['Content-Type'] ?? '', 'application/ld+json')
+    && (int) ($regJsonLdBody['totalPassports'] ?? 0) >= 1,
+    'Exports EU DPP Central Registry JSON-LD payload'
+);
+
+// 19. Team Member Creation & Password Rotation
+$addTeam = $router->handle('POST', '/api/v1/tenant/team', ['authorization' => "Bearer $tokenB"], [], [
+    'email' => 'eng@otherbattery.fr',
+    'password' => 'TempPass!2027',
+    'role' => 'TENANT_EDITOR',
+]);
+assertTrue($addTeam['status'] === 201, 'TENANT_ADMIN adds TENANT_EDITOR teammate');
+
+$engLogin = json_decode($router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'eng@otherbattery.fr',
+    'password' => 'TempPass!2027',
+])['body'], true);
+$engToken = (string) ($engLogin['token'] ?? '');
+
+$pwChange = $router->handle('POST', '/api/v1/auth/change-password', ['authorization' => "Bearer $engToken"], [], [
+    'currentPassword' => 'TempPass!2027',
+    'newPassword' => 'RotatedPass!2027',
+]);
+$relogin = $router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'eng@otherbattery.fr',
+    'password' => 'RotatedPass!2027',
+]);
+assertTrue($pwChange['status'] === 200 && $relogin['status'] === 200, 'POST /api/v1/auth/change-password rotates password cleanly');
+
+// 20. Passport Lifecycle PATCH (Draft toggle) & DELETE + Cross-Tenant Block
+$tempP = $router->handle('POST', '/api/v1/passports', ['authorization' => "Bearer $tokenB"], [], [
+    'gtin' => '04012345679922',
+    'modelCode' => 'OB-DEL-1',
+    'modelName' => 'OtherBattery Lifecycle Pack',
+    'batteryCategory' => 'LMT',
+    'capacityKwh' => 0.65,
+    'hasBms' => false,
+    'batchLot' => 'LC2027',
+    'serialNumber' => 'SNLC001',
+    'isPublished' => true,
+    'fields' => [],
+]);
+$tempPId = (string) (json_decode($tempP['body'], true)['passport']['id'] ?? '');
+$crossPatch = $router->handle('PATCH', "/api/v1/passports/$tempPId", ['authorization' => "Bearer $tokenA"], [], ['isPublished' => false]);
+$ownerPatch = $router->handle('PATCH', "/api/v1/passports/$tempPId", ['authorization' => "Bearer $tokenB"], [], ['isPublished' => false]);
+$hiddenPub = $router->handle('GET', '/01/04012345679922/10/LC2027/21/SNLC001', [], ['format' => 'json']);
+$ownerDel = $router->handle('DELETE', "/api/v1/passports/$tempPId", ['authorization' => "Bearer $tokenB"]);
+assertTrue(
+    $crossPatch['status'] === 404
+    && $ownerPatch['status'] === 200
+    && $hiddenPub['status'] === 404
+    && $ownerDel['status'] === 200,
+    'Passport PATCH (unpublish) & DELETE enforce tenant isolation and hide unpublished passports'
 );
 
 echo "\nSummary: $passed passed, $failed failed.\n";

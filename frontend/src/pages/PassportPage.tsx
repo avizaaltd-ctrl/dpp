@@ -69,7 +69,8 @@ export function PassportPage({
       .then((payload) => {
         if (!active) return;
         setData(payload);
-        document.title = `${payload.passport.modelName} — Avizaa EU Battery Passport`;
+        const brandLabel = payload.brand?.name || 'Avizaa DPP';
+        document.title = `${payload.passport.modelName} — ${brandLabel} Battery Passport`;
       })
       .catch((err) => {
         if (!active) return;
@@ -122,15 +123,19 @@ export function PassportPage({
           <p className="hero-subtitle" style={{ marginBottom: 16 }}>
             {error ?? 'No published passport matched this identifier.'}
           </p>
-          <a href="/" className="btn btn-hero">
-            ← Return to Passport Directory
+          <a href="/lookup" className="btn btn-hero">
+            ← Return to Passport Lookup
           </a>
         </div>
       </main>
     );
   }
 
-  const { passport, fields, accessTierGranted, gs1DigitalLink } = data;
+  const { passport, fields, accessTierGranted, gs1DigitalLink, brand } = data;
+  const safeAccent =
+    brand?.accentColor && /^#[0-9a-fA-F]{6}$/.test(brand.accentColor)
+      ? brand.accentColor
+      : null;
 
   const manufacturerField = findField(fields, 3);
   const chemistryField = findField(fields, 12);
@@ -171,13 +176,46 @@ export function PassportPage({
 
   return (
     <main className="page-shell">
-      <article className="hero-dark">
+      <article
+        className="hero-dark"
+        style={safeAccent ? { borderTop: `4px solid ${safeAccent}` } : undefined}
+      >
+        {brand && (
+          <div className="brand-passport-header">
+            <div className="brand-passport-identity">
+              {brand.logoUrl && (
+                <img
+                  src={brand.logoUrl}
+                  alt={`${brand.name} logo`}
+                  className="brand-passport-logo"
+                />
+              )}
+              <div>
+                <div className="brand-passport-name">{brand.name}</div>
+                {brand.eoriNumber && (
+                  <div className="brand-passport-eori">EORI {brand.eoriNumber}</div>
+                )}
+              </div>
+            </div>
+            <div className="brand-passport-links">
+              {brand.websiteUrl && (
+                <a href={brand.websiteUrl} target="_blank" rel="noreferrer">
+                  Brand Website ↗
+                </a>
+              )}
+              {brand.supportEmail && (
+                <a href={`mailto:${brand.supportEmail}`}>{brand.supportEmail}</a>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="hero-layout hero-layout--passport">
           <div>
             <p className="hero-eyebrow">Verified EU Battery Passport</p>
             <h1 className="hero-title">{passport.modelName}</h1>
             <p className="hero-subtitle">
-              {formatShort(manufacturerField, 'Verified Manufacturer')} · Model {passport.modelCode}
+              {formatShort(manufacturerField, brand?.name || 'Verified Economic Operator')} · Model {passport.modelCode}
               {passport.hasBms ? ' · Smart BMS' : ''}
             </p>
           </div>
@@ -480,7 +518,7 @@ export function PassportPage({
 
       <div className="passport-uid-strip">
         <span>Passport ID: <code>{passport.uniqueIdentifier}</code></span>
-        <span>GS1 Verified · EU 2023/1542</span>
+        <span>Verified on <strong>Avizaa DPP Platform</strong> · EU 2023/1542</span>
       </div>
 
       {showQrModal && (

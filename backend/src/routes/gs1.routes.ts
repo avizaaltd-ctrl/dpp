@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import type { AppEnv } from '../config/env.js';
+import type { DbClient } from '../db/connection.js';
 import type { PassportRepository } from '../db/repositories/passportRepository.js';
 import { authenticateOptional } from '../middleware/auth.js';
 import {
@@ -19,7 +20,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-export function createGs1Router(passportRepo: PassportRepository, env: AppEnv): Router {
+export function createGs1Router(passportRepo: PassportRepository, env: AppEnv, db?: DbClient): Router {
   const router = Router();
 
   // QR Code Export for GS1 Digital Link: /01/:gtin/10/:batch/21/:serial/qr
@@ -139,6 +140,28 @@ export function createGs1Router(passportRepo: PassportRepository, env: AppEnv): 
         return;
       }
 
+      let brand: {
+        name: string;
+        eoriNumber: string | null;
+        logoUrl: string | null;
+        accentColor: string | null;
+        supportEmail: string | null;
+        websiteUrl: string | null;
+      } | null = null;
+      if (db) {
+        const tenantRow = await db('tenants').where({ id: passport.tenantId }).first();
+        if (tenantRow) {
+          brand = {
+            name: String(tenantRow.name),
+            eoriNumber: tenantRow.eori_number ? String(tenantRow.eori_number) : null,
+            logoUrl: tenantRow.brand_logo_url ? String(tenantRow.brand_logo_url) : null,
+            accentColor: tenantRow.brand_accent_hex ? String(tenantRow.brand_accent_hex) : null,
+            supportEmail: tenantRow.support_email ? String(tenantRow.support_email) : null,
+            websiteUrl: tenantRow.website_url ? String(tenantRow.website_url) : null,
+          };
+        }
+      }
+
       res.json({
         gs1DigitalLink,
         qrCodeUrls: {
@@ -146,6 +169,7 @@ export function createGs1Router(passportRepo: PassportRepository, env: AppEnv): 
           png: `${gs1DigitalLink}/qr?format=png`,
         },
         accessTierGranted: req.auth.accessTier,
+        brand,
         passport: {
           id: passport.id,
           uniqueIdentifier: passport.uniqueIdentifier,

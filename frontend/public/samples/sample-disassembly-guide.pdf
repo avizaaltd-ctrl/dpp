@@ -1,0 +1,47 @@
+%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >> endobj
+4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >> endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+6 0 obj << /Length 893 >> stream
+BT
+/F1 18 Tf
+50 770 Td
+(DISASSEMBLY & SPARE PARTS MANUAL \(SAMPLE\)) Tj
+/F2 10 Tf
+0 -22 Td
+(Tier 2 Legitimate Interest Document - Regulation \(EU\) 2023/1542 Annex XIII Point 2) Tj
+/F2 11 Tf
+0 -28 Td
+(Access Tier: LEGITIMATE_INTEREST \(Repairers, Recyclers, Second-Life Operators\)) Tj
+0 -18 Td
+(Safety PPE Required: Class 00 insulated gloves, safety goggles, Class D extinguisher.) Tj
+0 -18 Td
+(Pre-Service Discharge: Reduce pack State of Charge \(SoC\) below 30% prior to opening.) Tj
+0 -18 Td
+(Fasteners & Isolation: Remove Torx T10 perimeter bolts; isolate main 30A service fuse.) Tj
+0 -18 Td
+(Spare Parts: Replaceable BMS board, thermal sensors, and module harnesses available.) Tj
+0 -18 Td
+() Tj
+0 -18 Td
+(This sample demonstrates Tier 2 restricted technical documentation protected by) Tj
+0 -18 Td
+(strict EU Article 77\(2\) RBAC on the Avizaa DPP multi-tenant platform.) Tj
+0 -18 Td
+ET
+endstream endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000326 00000 n 
+0000000396 00000 n 
+trailer << /Size 7 /Root 1 0 R >>
+startxref
+1340
+%%EOF

@@ -137,4 +137,11 @@ export class UserRepository {
   async verifyPassword(user: UserRecord, password: string): Promise<boolean> {
     return bcrypt.compare(password, user.passwordHash);
   }
+
+  async updatePassword(userId: string, newPassword: string): Promise<void> {
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await this.db('users')
+      .where({ id: userId })
+      .update({ password_hash: passwordHash, updated_at: this.db.fn.now() });
+  }
 }

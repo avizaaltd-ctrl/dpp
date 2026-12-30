@@ -90,15 +90,33 @@ final class Security
         if (!in_array($tier, ['PUBLIC', 'LEGITIMATE_INTEREST', 'AUTHORITIES'], true)) {
             $tier = 'PUBLIC';
         }
+        $email = isset($claims['email']) ? (string) $claims['email'] : null;
+        $role = isset($claims['role']) ? (string) $claims['role'] : null;
         return [
             'authenticated' => true,
             'userId' => (string) $claims['sub'],
             'tenantId' => isset($claims['tenantId']) && $claims['tenantId'] !== '' ? (string) $claims['tenantId'] : null,
-            'role' => isset($claims['role']) ? (string) $claims['role'] : null,
+            'role' => $role,
             'accessTier' => $tier,
-            'email' => isset($claims['email']) ? (string) $claims['email'] : null,
+            'email' => $email,
             'organizationName' => isset($claims['organizationName']) ? (string) $claims['organizationName'] : null,
+            'isPlatformAdmin' => $role === 'PLATFORM_ADMIN' || self::isPlatformAdminEmail($email, $env->platformAdminEmails()),
+            'authMethod' => 'JWT',
         ];
+    }
+
+    public static function isPlatformAdminEmail(?string $email, string $configuredList): bool
+    {
+        if ($email === null || trim($email) === '') {
+            return false;
+        }
+        $normalized = strtolower(trim($email));
+        foreach (explode(',', $configuredList) as $entry) {
+            if (strtolower(trim($entry)) === $normalized && $normalized !== '') {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

@@ -4,11 +4,12 @@ import { loginAccount, type AuthSession } from '../api/passportClient';
 interface LoginModalProps {
   onClose: () => void;
   onSuccess: (session: AuthSession) => void;
+  onNavigate?: (path: string) => void;
 }
 
-export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
-  const [email, setEmail] = useState('repairer@eurofix.eu');
-  const [password, setPassword] = useState('RepairUser!2027');
+export function LoginModal({ onClose, onSuccess, onNavigate }: LoginModalProps) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -17,7 +18,7 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
     setError(null);
     setSubmitting(true);
     try {
-      const session = await loginAccount(email, password);
+      const session = await loginAccount(email.trim(), password);
       onSuccess(session);
       onClose();
     } catch (err) {
@@ -31,7 +32,7 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
       <div className="modal-panel">
         <div className="modal-header">
-          <h2 id="login-modal-title">Sign In</h2>
+          <h2 id="login-modal-title">Sign In to Avizaa DPP</h2>
           <button
             id="btn-close-login"
             type="button"
@@ -44,7 +45,7 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
         </div>
 
         <p style={{ marginTop: 0, fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-          Sign in to manage passports or unlock restricted repair, BMS health, and compliance data.
+          Sign in to your brand workspace to manage battery passports, or unlock restricted technician and inspector compliance data.
         </p>
 
         {error && <div className="alert-error">{error}</div>}
@@ -56,8 +57,10 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
               id="auth-email"
               type="email"
               className="form-input"
+              placeholder="name@company.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              autoComplete="username"
               required
             />
           </div>
@@ -68,8 +71,10 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
               id="auth-password"
               type="password"
               className="form-input"
+              placeholder="Enter your password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
               required
             />
           </div>
@@ -85,20 +90,40 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
           </button>
         </form>
 
+        <div
+          style={{
+            marginTop: 14,
+            paddingTop: 12,
+            borderTop: '1px solid var(--border-subtle)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            fontSize: '0.84rem',
+          }}
+        >
+          <span style={{ color: 'var(--text-secondary)' }}>New battery brand or importer?</span>
+          <a
+            href="/signup"
+            style={{ fontWeight: 700, color: 'var(--accent)' }}
+            onClick={(e) => {
+              e.preventDefault();
+              onClose();
+              if (onNavigate) {
+                onNavigate('/signup');
+              } else {
+                window.location.href = '/signup';
+              }
+            }}
+          >
+            Create a Free Pilot workspace →
+          </a>
+        </div>
+
         <div className="demo-hint">
-          <strong>Quick Demo Accounts:</strong>
+          <strong>Read-Only Role Preview (Sample Passports):</strong>
           <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              id="btn-fill-admin"
-              type="button"
-              className="starter-chip"
-              onClick={() => {
-                setEmail('admin@avizaa.com');
-                setPassword('AvizaaAdmin!2027');
-              }}
-            >
-              Manufacturer
-            </button>
             <button
               id="btn-fill-repairer"
               type="button"
@@ -108,7 +133,7 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
                 setPassword('RepairUser!2027');
               }}
             >
-              Technician / Repairer
+              Demo Technician
             </button>
             <button
               id="btn-fill-authority"
@@ -119,7 +144,7 @@ export function LoginModal({ onClose, onSuccess }: LoginModalProps) {
                 setPassword('Authority!2027');
               }}
             >
-              Inspector / Authority
+              Demo Inspector
             </button>
           </div>
         </div>

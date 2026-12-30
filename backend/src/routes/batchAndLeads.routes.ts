@@ -362,13 +362,19 @@ export function createBatchAndLeadsRouter(
     }
   });
 
-  // 4. Admin Leads Inbox (TENANT_ADMIN only)
+  // 4. Platform Admin Leads Inbox (STRICTLY Avizaa LTD PLATFORM_ADMIN only — closes multi-tenant GDPR gap)
   router.get(
     '/leads',
     authenticateRequired(env),
-    requireRoles('TENANT_ADMIN'),
-    async (_req, res, next) => {
+    async (req, res, next) => {
       try {
+        if (!req.auth.isPlatformAdmin) {
+          res.status(403).json({
+            error: 'PLATFORM_ADMIN_REQUIRED',
+            message: 'Only Avizaa platform administrators can access compliance audit leads.',
+          });
+          return;
+        }
         const rows = await db('compliance_leads').orderBy('created_at', 'desc').limit(100);
         res.json({
           leads: rows.map((r: Record<string, unknown>) => ({

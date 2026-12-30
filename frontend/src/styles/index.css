@@ -2214,5 +2214,188 @@ textarea {
   color: #ffffff;
 }
 
+/* White-Label Customer Brand Header on Public Passports */
+.brand-passport-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.brand-passport-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand-passport-logo {
+  height: 36px;
+  max-width: 140px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  padding: 4px 8px;
+}
+
+.brand-passport-name {
+  font-family: var(--font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.brand-passport-eori {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-on-dark-muted);
+}
+
+.brand-passport-links {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+}
+
+.brand-passport-links a {
+  color: hsl(186, 86%, 76%);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.brand-passport-links a:hover {
+  text-decoration: underline;
+}
+
+/* Workspace Quota Bar, Models Strip & API Key Reveal */
+.quota-bar-wrap {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+}
+
+.quota-bar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+}
+
+.models-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.model-summary-card {
+  padding: 13px 14px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.model-summary-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+}
+
+.api-key-reveal-box {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: hsl(156, 42%, 95%);
+  border: 1px solid hsl(156, 48%, 70%);
+  margin-bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.api-key-secret-value {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #0b192c;
+  color: #5eead4;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+
+.api-key-curl-example {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: #102033;
+  color: #dbeafe;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+
+/* SaaS Landing Page Helpers */
+.saas-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.saas-feature-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  box-shadow: var(--shadow-xs);
+}
+
+.saas-feature-card h3 {
+  margin: 8px 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+}
+
+.saas-feature-card p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.scope-checker-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+.scope-result-banner {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-alt);
+}
+
+.scope-result-banner--mandatory {
+  background: hsl(156, 46%, 95%);
+  border-color: hsl(156, 48%, 72%);
+}
+
+
 
 
