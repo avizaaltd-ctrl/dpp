@@ -1,5 +1,8 @@
 import { buildGs1Path, parseGs1DigitalLink } from './gs1.js';
 import type {
+  AccessRequestInput,
+  AccessRequestRecord,
+  AccessRequestResponse,
   AccessTier,
   AuthSession,
   BatchMintRequest,
@@ -728,6 +731,63 @@ export class AvizaaDppClient {
     if (!res.ok) {
       throw new Error(await extractErrorMessage(res, 'Unable to update customer workspace plan.'));
     }
+  }
+
+  async submitAccessRequest(payload: AccessRequestInput): Promise<AccessRequestResponse> {
+    const res = await this.fetchImpl(this.url('/api/v1/public/access-requests'), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to submit accreditation request.'));
+    }
+    return (await res.json()) as AccessRequestResponse;
+  }
+
+  async fetchAccessRequests(token?: string): Promise<AccessRequestRecord[]> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(this.url('/api/v1/platform/access-requests'), {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${authToken ?? ''}` },
+    });
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to load accreditation requests.'));
+    }
+    const data = (await res.json()) as { requests: AccessRequestRecord[] };
+    return data.requests;
+  }
+
+  async reviewAccessRequest(
+    requestId: string,
+    decision: 'APPROVED' | 'REJECTED',
+    token?: string,
+  ): Promise<{ id: string; status: string; userCreated: boolean; email: string; requestedRole: string }> {
+    const authToken = await this.resolveToken(token);
+    const res = await this.fetchImpl(
+      this.url(`/api/v1/platform/access-requests/${encodeURIComponent(requestId)}/review`),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${authToken ?? ''}`,
+        },
+        body: JSON.stringify({ decision }),
+      },
+    );
+    if (!res.ok) {
+      throw new Error(await extractErrorMessage(res, 'Unable to review accreditation request.'));
+    }
+    return (await res.json()) as {
+      id: string;
+      status: string;
+      userCreated: boolean;
+      email: string;
+      requestedRole: string;
+    };
   }
 }
 

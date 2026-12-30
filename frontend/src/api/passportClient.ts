@@ -110,6 +110,16 @@ export const updatePlatformTenant = (
   token: string,
 ) => webDppClient.updatePlatformTenant(tenantId, patch, token);
 
+export const submitAccessRequest = (payload: Parameters<typeof webDppClient.submitAccessRequest>[0]) =>
+  webDppClient.submitAccessRequest(payload);
+export const fetchAccessRequests = (token: string) =>
+  webDppClient.fetchAccessRequests(token);
+export const reviewAccessRequest = (
+  requestId: string,
+  decision: 'APPROVED' | 'REJECTED',
+  token: string,
+) => webDppClient.reviewAccessRequest(requestId, decision, token);
+
 export async function downloadBatchQrZip(
   payload: BatchQrZipRequest,
   token: string,

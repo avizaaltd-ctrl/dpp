@@ -407,4 +407,37 @@ export interface PlatformTenantSummary {
   createdAt: string;
 }
 
+export interface AccessRequestInput {
+  applicantType: 'INDIVIDUAL' | 'ORGANIZATION';
+  fullName: string;
+  organizationName?: string;
+  email: string;
+  password: string;
+  requestedRole: 'LEGITIMATE_INTEREST' | 'AUTHORITIES';
+  countryCode?: string;
+  accreditationRef: string;
+  notes?: string;
+}
+
+export interface AccessRequestResponse {
+  requestId: string;
+  status: string;
+  message: string;
+}
+
+export interface AccessRequestRecord {
+  id: string;
+  applicantType: 'INDIVIDUAL' | 'ORGANIZATION';
+  fullName: string;
+  organizationName: string;
+  email: string;
+  requestedRole: 'LEGITIMATE_INTEREST' | 'AUTHORITIES';
+  countryCode: string | null;
+  accreditationRef: string;
+  notes: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
 

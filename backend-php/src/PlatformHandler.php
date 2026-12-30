@@ -664,6 +664,188 @@ final class PlatformHandler
             return self::json(200, ['deleted' => true, 'id' => $m[1]]);
         }
 
+        // 9. Technician / Recycler / Authority Tier Access Requests (Public apply + Platform Admin 1-click approve/reject)
+        if ($path === '/api/v1/public/access-requests' && $method === 'POST') {
+            $applicantType = strtoupper(trim((string) ($body['applicantType'] ?? 'INDIVIDUAL')));
+            if (!in_array($applicantType, ['INDIVIDUAL', 'ORGANIZATION'], true)) {
+                $applicantType = 'INDIVIDUAL';
+            }
+            $fullName = trim((string) ($body['fullName'] ?? ''));
+            $orgName = trim((string) ($body['organizationName'] ?? ''));
+            if ($orgName === '') {
+                $orgName = $applicantType === 'INDIVIDUAL' ? $fullName . ' (Independent Technician)' : $fullName;
+            }
+            $email = strtolower(trim((string) ($body['email'] ?? '')));
+            $password = (string) ($body['password'] ?? '');
+            $requestedRole = strtoupper(trim((string) ($body['requestedRole'] ?? 'LEGITIMATE_INTEREST')));
+            if (!in_array($requestedRole, ['LEGITIMATE_INTEREST', 'AUTHORITIES'], true)) {
+                return self::json(400, ['error' => 'VALIDATION_ERROR', 'message' => 'requestedRole must be LEGITIMATE_INTEREST or AUTHORITIES.']);
+            }
+            $countryCode = strtoupper(substr(trim((string) ($body['countryCode'] ?? '')), 0, 8));
+            $accreditationRef = trim((string) ($body['accreditationRef'] ?? ''));
+            $notes = trim((string) ($body['notes'] ?? ''));
+
+            if (strlen($fullName) < 2 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($password) < 8 || strlen($accreditationRef) < 2) {
+                return self::json(400, [
+                    'error' => 'VALIDATION_ERROR',
+                    'message' => 'Provide your full name, valid email, password (>= 8 chars), and accreditation or license reference.',
+                ]);
+            }
+
+            if ($repo->findUserByEmail($email) !== null) {
+                return self::json(409, ['error' => 'EMAIL_EXISTS', 'message' => 'An active account with this email already exists. Please sign in instead.']);
+            }
+
+            $db->ensureSaaSSchema();
+            $check = $db->pdo->prepare('SELECT id, status FROM access_requests WHERE email = ? LIMIT 1');
+            $check->execute([$email]);
+            $existingReq = $check->fetch();
+            if (is_array($existingReq) && (string) $existingReq['status'] === 'PENDING') {
+                return self::json(409, ['error' => 'REQUEST_PENDING', 'message' => 'An access request for this email is already pending verification.']);
+            }
+
+            $reqId = Security::uuidV4();
+            $hash = Security::hashPassword($password);
+            if (is_array($existingReq)) {
+                $upd = $db->pdo->prepare(
+                    'UPDATE access_requests
+                     SET applicant_type = ?, full_name = ?, organization_name = ?, password_hash = ?, requested_role = ?,
+                         country_code = ?, accreditation_ref = ?, notes = ?, status = ?, reviewed_by = NULL, reviewed_at = NULL, created_at = CURRENT_TIMESTAMP
+                     WHERE id = ?'
+                );
+                $upd->execute([
+                    $applicantType,
+                    substr($fullName, 0, 160),
+                    substr($orgName, 0, 200),
+                    $hash,
+                    $requestedRole,
+                    $countryCode !== '' ? $countryCode : null,
+                    substr($accreditationRef, 0, 255),
+                    $notes !== '' ? substr($notes, 0, 2000) : null,
+                    'PENDING',
+                    (string) $existingReq['id'],
+                ]);
+                $reqId = (string) $existingReq['id'];
+            } else {
+                $ins = $db->pdo->prepare(
+                    'INSERT INTO access_requests
+                        (id, applicant_type, full_name, organization_name, email, password_hash, requested_role, country_code, accreditation_ref, notes, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                );
+                $ins->execute([
+                    $reqId,
+                    $applicantType,
+                    substr($fullName, 0, 160),
+                    substr($orgName, 0, 200),
+                    $email,
+                    $hash,
+                    $requestedRole,
+                    $countryCode !== '' ? $countryCode : null,
+                    substr($accreditationRef, 0, 255),
+                    $notes !== '' ? substr($notes, 0, 2000) : null,
+                    'PENDING',
+                ]);
+            }
+
+            self::notifyNewLead($env, [
+                'fullName' => $fullName,
+                'companyName' => $orgName . " [$applicantType]",
+                'workEmail' => $email,
+                'batteryCategory' => $requestedRole,
+                'annualVolume' => $countryCode !== '' ? $countryCode : 'EU',
+                'planInterest' => 'Tier Access Request (' . $accreditationRef . ')',
+                'notes' => $notes,
+            ]);
+
+            return self::json(201, [
+                'requestId' => $reqId,
+                'status' => 'PENDING',
+                'message' => 'Your accreditation request has been submitted. Once approved by Avizaa compliance review, you can sign in immediately with the email and password you chose.',
+            ]);
+        }
+
+        if ($path === '/api/v1/platform/access-requests' && $method === 'GET') {
+            $err = self::requirePlatformAdmin($auth);
+            if ($err !== null) {
+                return $err;
+            }
+            $db->ensureSaaSSchema();
+            $rows = $db->pdo->query(
+                "SELECT id, applicant_type, full_name, organization_name, email, requested_role,
+                        country_code, accreditation_ref, notes, status, reviewed_by, reviewed_at, created_at
+                 FROM access_requests
+                 ORDER BY CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, created_at DESC
+                 LIMIT 200"
+            )->fetchAll();
+            $requests = array_map(static fn (array $r): array => [
+                'id' => (string) $r['id'],
+                'applicantType' => (string) $r['applicant_type'],
+                'fullName' => (string) $r['full_name'],
+                'organizationName' => (string) $r['organization_name'],
+                'email' => (string) $r['email'],
+                'requestedRole' => (string) $r['requested_role'],
+                'countryCode' => $r['country_code'] !== null ? (string) $r['country_code'] : null,
+                'accreditationRef' => $r['accreditation_ref'] !== null ? (string) $r['accreditation_ref'] : '',
+                'notes' => $r['notes'] !== null ? (string) $r['notes'] : '',
+                'status' => (string) $r['status'],
+                'reviewedAt' => $r['reviewed_at'] !== null ? (string) $r['reviewed_at'] : null,
+                'createdAt' => (string) $r['created_at'],
+            ], $rows);
+            return self::json(200, ['requests' => $requests]);
+        }
+
+        if (preg_match('#^/api/v1/platform/access-requests/([^/]+)/review$#', $path, $m) && $method === 'POST') {
+            $err = self::requirePlatformAdmin($auth);
+            if ($err !== null) {
+                return $err;
+            }
+            $decision = strtoupper(trim((string) ($body['decision'] ?? '')));
+            if (!in_array($decision, ['APPROVED', 'REJECTED'], true)) {
+                return self::json(400, ['error' => 'VALIDATION_ERROR', 'message' => 'decision must be APPROVED or REJECTED.']);
+            }
+            $db->ensureSaaSSchema();
+            $stmt = $db->pdo->prepare('SELECT * FROM access_requests WHERE id = ? LIMIT 1');
+            $stmt->execute([$m[1]]);
+            $reqRow = $stmt->fetch();
+            if (!is_array($reqRow)) {
+                return self::json(404, ['error' => 'NOT_FOUND', 'message' => 'Access request not found.']);
+            }
+
+            $userCreated = false;
+            if ($decision === 'APPROVED') {
+                $existingUser = $repo->findUserByEmail((string) $reqRow['email']);
+                if ($existingUser === null) {
+                    $newUserId = Security::uuidV4();
+                    $insUser = $db->pdo->prepare(
+                        'INSERT INTO users (id, tenant_id, email, password_hash, role, access_tier, organization_name, is_verified)
+                         VALUES (?, NULL, ?, ?, ?, ?, ?, 1)'
+                    );
+                    $insUser->execute([
+                        $newUserId,
+                        (string) $reqRow['email'],
+                        (string) $reqRow['password_hash'],
+                        (string) $reqRow['requested_role'],
+                        (string) $reqRow['requested_role'],
+                        (string) $reqRow['organization_name'],
+                    ]);
+                    $userCreated = true;
+                }
+            }
+
+            $upd = $db->pdo->prepare(
+                'UPDATE access_requests SET status = ?, reviewed_by = ?, reviewed_at = CURRENT_TIMESTAMP WHERE id = ?'
+            );
+            $upd->execute([$decision, !empty($auth['userId']) ? (string) $auth['userId'] : null, $m[1]]);
+
+            return self::json(200, [
+                'id' => $m[1],
+                'status' => $decision,
+                'userCreated' => $userCreated,
+                'email' => (string) $reqRow['email'],
+                'requestedRole' => (string) $reqRow['requested_role'],
+            ]);
+        }
+
         return null;
     }
 

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   deleteComplianceLead,
+  fetchAccessRequests,
   fetchComplianceLeads,
   fetchPlatformTenants,
+  reviewAccessRequest,
   updateComplianceLeadStatus,
   updatePlatformTenant,
+  type AccessRequestRecord,
   type ComplianceLeadRecord,
   type PlatformTenantSummary,
 } from '../api/passportClient';
@@ -17,15 +20,17 @@ interface PlatformAdminPanelProps {
 const LEAD_STATUSES = ['NEW', 'CONTACTED', 'QUALIFIED', 'WON', 'ARCHIVED'] as const;
 const PLAN_QUOTAS: Record<string, number> = {
   PILOT: 10,
-  STARTER: 250,
-  PRO: 2500,
-  ENTERPRISE: 100000,
+  STARTER: 1000,
+  PRO: 10000,
+  ENTERPRISE: 1000000,
 };
 
 export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProps) {
+  const [accessRequests, setAccessRequests] = useState<AccessRequestRecord[]>([]);
   const [tenants, setTenants] = useState<PlatformTenantSummary[]>([]);
   const [leads, setLeads] = useState<ComplianceLeadRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -33,10 +38,12 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
     setLoading(true);
     setError(null);
     try {
-      const [tenantList, leadList] = await Promise.all([
+      const [requestList, tenantList, leadList] = await Promise.all([
+        fetchAccessRequests(token),
         fetchPlatformTenants(token),
         fetchComplianceLeads(token),
       ]);
+      setAccessRequests(requestList);
       setTenants(tenantList);
       setLeads(leadList);
     } catch (err) {
@@ -49,6 +56,27 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
   useEffect(() => {
     void refreshAll();
   }, [token]);
+
+  async function handleReviewRequest(req: AccessRequestRecord, decision: 'APPROVED' | 'REJECTED') {
+    setReviewingId(req.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await reviewAccessRequest(req.id, decision, token);
+      setAccessRequests((prev) =>
+        prev.map((r) => (r.id === req.id ? { ...r, status: decision } : r)),
+      );
+      setNotice(
+        decision === 'APPROVED'
+          ? `Approved ${req.fullName} (${req.email}) — their ${req.requestedRole.replace('_', ' ')} account is now active.`
+          : `Marked application from ${req.fullName} (${req.email}) as REJECTED.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to review accreditation request.');
+    } finally {
+      setReviewingId(null);
+    }
+  }
 
   async function handlePlanChange(tenantId: string, nextPlan: string) {
     setError(null);
@@ -124,18 +152,28 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  const pendingCount = accessRequests.filter((r) => r.status === 'PENDING').length;
+
   return (
     <div className="portal-stack">
       {error && <div className="alert-error">{error}</div>}
       {notice && <div className="alert-success">{notice}</div>}
 
-      {/* CUSTOMER WORKSPACES (TENANTS) */}
+      {/* 1. ACCREDITATION & TIER ACCESS REQUESTS (APPROVE / REJECT) */}
       <section className="portal-card">
         <div className="directory-section-header" style={{ marginTop: 0 }}>
           <div>
-            <h2>Customer Workspaces ({tenants.length})</h2>
+            <h2>
+              Technician, Recycler &amp; Authority Access Requests ({accessRequests.length})
+              {pendingCount > 0 && (
+                <span className="badge badge--auth" style={{ marginLeft: 8, verticalAlign: 'middle' }}>
+                  {pendingCount} Pending
+                </span>
+              )}
+            </h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Platform-operator view of all battery brands and EU importers registered on Avizaa DPP. Upgrade customer quotas in 1 click.
+              Verify repair licenses or authority credentials before granting Tier 2 / Tier 3 access. Approving
+              activates their account immediately with the password they selected on <code>/signup</code>.
             </p>
           </div>
           <button
@@ -146,6 +184,125 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
           >
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
+        </div>
+
+        {loading ? (
+          <p style={{ color: 'var(--text-secondary)', marginTop: 12 }}>Loading accreditation requests…</p>
+        ) : accessRequests.length === 0 ? (
+          <p style={{ color: 'var(--text-secondary)', marginTop: 12, fontSize: '0.88rem' }}>
+            No pending technician or inspector verification requests yet.
+          </p>
+        ) : (
+          <div className="table-scroll-wrap" style={{ marginTop: 14 }}>
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Applicant</th>
+                  <th>Type &amp; Organization</th>
+                  <th>Requested Tier</th>
+                  <th>License / Ref</th>
+                  <th>Status</th>
+                  <th>Decision</th>
+                </tr>
+              </thead>
+              <tbody>
+                {accessRequests.map((req) => (
+                  <tr key={req.id}>
+                    <td>
+                      <strong>{req.fullName}</strong>
+                      <div style={{ fontSize: '0.8rem' }}>
+                        <a href={`mailto:${req.email}`}>{req.email}</a>
+                      </div>
+                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                        {req.createdAt.slice(0, 16).replace('T', ' ')}
+                      </div>
+                    </td>
+                    <td>
+                      <span className="badge badge--public">
+                        {req.applicantType === 'INDIVIDUAL' ? 'Individual' : 'Organization'}
+                      </span>
+                      <div style={{ fontSize: '0.82rem', marginTop: 4 }}>{req.organizationName}</div>
+                      {req.countryCode && (
+                        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
+                          Country: {req.countryCode}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          req.requestedRole === 'AUTHORITIES' ? 'badge badge--auth' : 'badge badge--li'
+                        }
+                      >
+                        {req.requestedRole === 'AUTHORITIES' ? 'Tier 3 · Authority' : 'Tier 2 · Technician'}
+                      </span>
+                    </td>
+                    <td style={{ maxWidth: 220, fontSize: '0.82rem' }}>
+                      <code>{req.accreditationRef}</code>
+                      {req.notes && (
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                          {req.notes}
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span
+                        className={
+                          req.status === 'APPROVED'
+                            ? 'badge badge--public'
+                            : req.status === 'REJECTED'
+                              ? 'badge badge--auth'
+                              : 'badge badge--li'
+                        }
+                      >
+                        {req.status}
+                      </span>
+                    </td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      {req.status === 'PENDING' ? (
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            id={`btn-approve-req-${req.id}`}
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                            disabled={reviewingId === req.id}
+                            onClick={() => void handleReviewRequest(req, 'APPROVED')}
+                          >
+                            {reviewingId === req.id ? 'Saving…' : 'Approve ✓'}
+                          </button>
+                          <button
+                            id={`btn-reject-req-${req.id}`}
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                            disabled={reviewingId === req.id}
+                            onClick={() => void handleReviewRequest(req, 'REJECTED')}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Reviewed</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 2. CUSTOMER WORKSPACES (TENANTS) */}
+      <section className="portal-card">
+        <div className="directory-section-header" style={{ marginTop: 0 }}>
+          <div>
+            <h2>Customer Workspaces ({tenants.length})</h2>
+            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
+              Platform-operator view of all battery brands and EU importers registered on Avizaa DPP. Upgrade customer quotas in 1 click.
+            </p>
+          </div>
         </div>
 
         {loading ? (
@@ -191,9 +348,9 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
                         onChange={(e) => void handlePlanChange(t.id, e.target.value)}
                       >
                         <option value="PILOT">PILOT (10)</option>
-                        <option value="STARTER">STARTER (250)</option>
-                        <option value="PRO">PRO (2,500)</option>
-                        <option value="ENTERPRISE">ENTERPRISE (100k)</option>
+                        <option value="STARTER">STARTER (1,000)</option>
+                        <option value="PRO">PRO (10,000)</option>
+                        <option value="ENTERPRISE">ENTERPRISE (1M)</option>
                       </select>
                     </td>
                     <td style={{ whiteSpace: 'nowrap', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
@@ -207,7 +364,7 @@ export function PlatformAdminPanel({ token, onNavigate }: PlatformAdminPanelProp
         )}
       </section>
 
-      {/* INBOUND COMPLIANCE AUDIT LEADS */}
+      {/* 3. INBOUND COMPLIANCE AUDIT LEADS */}
       <section className="portal-card">
         <div className="directory-section-header" style={{ marginTop: 0 }}>
           <div>

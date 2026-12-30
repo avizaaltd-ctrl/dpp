@@ -206,3 +206,39 @@ CREATE TABLE IF NOT EXISTS compliance_leads (
     KEY idx_leads_created (created_at),
     KEY idx_leads_email (work_email)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tenant_api_keys (
+    id           CHAR(36)     NOT NULL,
+    tenant_id    CHAR(36)     NOT NULL,
+    label        VARCHAR(120) NOT NULL,
+    key_prefix   VARCHAR(32)  NOT NULL,
+    key_hash     VARCHAR(64)  NOT NULL,
+    scopes       VARCHAR(255) NOT NULL DEFAULT 'bms:write,passports:write,passports:read',
+    last_used_at TIMESTAMP    NULL,
+    revoked_at   TIMESTAMP    NULL,
+    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_api_keys_hash (key_hash),
+    KEY idx_api_keys_tenant (tenant_id),
+    CONSTRAINT fk_api_keys_tenant FOREIGN KEY (tenant_id) REFERENCES tenants (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS access_requests (
+    id                CHAR(36)     NOT NULL,
+    applicant_type    VARCHAR(32)  NOT NULL,
+    full_name         VARCHAR(160) NOT NULL,
+    organization_name VARCHAR(200) NOT NULL,
+    email             VARCHAR(255) NOT NULL,
+    password_hash     VARCHAR(255) NOT NULL,
+    requested_role    VARCHAR(32)  NOT NULL,
+    country_code      VARCHAR(8)   NULL,
+    accreditation_ref VARCHAR(255) NULL,
+    notes             TEXT         NULL,
+    status            VARCHAR(32)  NOT NULL DEFAULT 'PENDING',
+    reviewed_by       CHAR(36)     NULL,
+    reviewed_at       TIMESTAMP    NULL,
+    created_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_access_req_email (email),
+    KEY idx_access_req_status (status, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -307,6 +307,26 @@ export async function initializeDatabase(db: DbClient): Promise<void> {
     });
   }
 
+  if (!(await db.schema.hasTable('access_requests'))) {
+    await db.schema.createTable('access_requests', (t) => {
+      t.specificType('id', 'CHAR(36)').primary();
+      t.string('applicant_type', 32).notNullable();
+      t.string('full_name', 160).notNullable();
+      t.string('organization_name', 200).notNullable();
+      t.string('email', 255).notNullable().unique();
+      t.string('password_hash', 255).notNullable();
+      t.string('requested_role', 32).notNullable();
+      t.string('country_code', 8).nullable();
+      t.string('accreditation_ref', 255).nullable();
+      t.text('notes').nullable();
+      t.string('status', 32).notNullable().defaultTo('PENDING');
+      t.specificType('reviewed_by', 'CHAR(36)').nullable();
+      t.timestamp('reviewed_at').nullable();
+      t.timestamp('created_at').notNullable().defaultTo(db.fn.now());
+      t.index(['status', 'created_at'], 'idx_access_req_status');
+    });
+  }
+
   // Upsert all 72 catalog rows idempotently
   const existingRows = await db('data_point_catalog').select('point_number');
   const existingSet = new Set(existingRows.map((r: { point_number: number }) => r.point_number));

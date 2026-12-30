@@ -506,5 +506,49 @@ assertTrue(
     'Passport PATCH (unpublish) & DELETE enforce tenant isolation and hide unpublished passports'
 );
 
+// 21. Technician / Authority Accreditation Requests (Apply -> Pending -> Platform Admin 1-click Approve -> Login)
+$applyReq = $router->handle('POST', '/api/v1/public/access-requests', [], [], [
+    'applicantType' => 'INDIVIDUAL',
+    'fullName' => 'Lukas Meyer',
+    'organizationName' => 'Independent EV & LMT Repair',
+    'email' => 'lukas.tech@example.de',
+    'password' => 'TechPassword!2027',
+    'requestedRole' => 'LEGITIMATE_INTEREST',
+    'countryCode' => 'DE',
+    'accreditationRef' => 'DE-HWK-99102',
+    'notes' => 'HV Level 3 certified',
+]);
+$applyReqBody = json_decode($applyReq['body'], true);
+$reqId = (string) ($applyReqBody['requestId'] ?? '');
+$preLogin = $router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'lukas.tech@example.de',
+    'password' => 'TechPassword!2027',
+]);
+$tenantBReqList = $router->handle('GET', '/api/v1/platform/access-requests', ['authorization' => "Bearer $tokenB"]);
+assertTrue(
+    $applyReq['status'] === 201
+    && $reqId !== ''
+    && $preLogin['status'] === 401
+    && $tenantBReqList['status'] === 403,
+    'Access request stores PENDING application, blocks unapproved login (401), and blocks regular TENANT_ADMIN (403)'
+);
+
+$approveReq = $router->handle('POST', "/api/v1/platform/access-requests/$reqId/review", ['authorization' => "Bearer $tokenA"], [], [
+    'decision' => 'APPROVED',
+]);
+$approveReqBody = json_decode($approveReq['body'], true);
+$postLogin = $router->handle('POST', '/api/v1/auth/login', [], [], [
+    'email' => 'lukas.tech@example.de',
+    'password' => 'TechPassword!2027',
+]);
+$postLoginBody = json_decode($postLogin['body'], true);
+assertTrue(
+    $approveReq['status'] === 200
+    && ($approveReqBody['userCreated'] ?? false) === true
+    && $postLogin['status'] === 200
+    && ($postLoginBody['user']['accessTier'] ?? '') === 'LEGITIMATE_INTEREST',
+    'PLATFORM_ADMIN approves access request in 1 click and applicant signs in immediately with Tier 2 access'
+);
+
 echo "\nSummary: $passed passed, $failed failed.\n";
 exit($failed > 0 ? 1 : 0);

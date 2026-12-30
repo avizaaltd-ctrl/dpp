@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppEnv } from '../config/env.js';
@@ -47,6 +48,22 @@ const PatchPlatformTenantSchema = z.object({
   planTier: z.enum(['PILOT', 'STARTER', 'PRO', 'ENTERPRISE']).optional(),
   passportQuota: z.number().int().min(1).max(1000000).optional(),
   status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+});
+
+const SubmitAccessRequestSchema = z.object({
+  applicantType: z.enum(['INDIVIDUAL', 'ORGANIZATION']).default('INDIVIDUAL'),
+  fullName: z.string().min(2).max(160),
+  organizationName: z.string().max(200).optional().default(''),
+  email: z.string().email().max(255),
+  password: z.string().min(8).max(128),
+  requestedRole: z.enum(['LEGITIMATE_INTEREST', 'AUTHORITIES']).default('LEGITIMATE_INTEREST'),
+  countryCode: z.string().max(8).optional().default(''),
+  accreditationRef: z.string().min(2).max(255),
+  notes: z.string().max(2000).optional().default(''),
+});
+
+const ReviewAccessRequestSchema = z.object({
+  decision: z.enum(['APPROVED', 'REJECTED']),
 });
 
 const PLAN_DEFAULT_QUOTAS: Record<string, number> = {
@@ -642,6 +659,194 @@ export function createPlatformAndTenantRouter(
           return;
         }
         res.json({ deleted: true, id: req.params.id });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // =========================================================================
+  // 7. Technician / Recycler / Authority Tier Access Requests (Apply & Approve)
+  // =========================================================================
+  router.post('/public/access-requests', async (req, res, next) => {
+    try {
+      const body = SubmitAccessRequestSchema.parse(req.body);
+      const email = body.email.trim().toLowerCase();
+      const fullName = body.fullName.trim();
+      const orgName =
+        body.organizationName.trim() ||
+        (body.applicantType === 'INDIVIDUAL'
+          ? `${fullName} (Independent Technician)`
+          : fullName);
+      const countryCode = body.countryCode.trim().toUpperCase();
+
+      const existingUser = await userRepo.findByEmail(email);
+      if (existingUser) {
+        res.status(409).json({
+          error: 'EMAIL_EXISTS',
+          message: 'An active account with this email already exists. Please sign in instead.',
+        });
+        return;
+      }
+
+      const existingReq = await db('access_requests').where({ email }).first();
+      if (existingReq && String(existingReq.status) === 'PENDING') {
+        res.status(409).json({
+          error: 'REQUEST_PENDING',
+          message: 'An access request for this email is already pending verification.',
+        });
+        return;
+      }
+
+      const passwordHash = await bcrypt.hash(body.password, 10);
+      let reqId: string = crypto.randomUUID();
+      if (existingReq) {
+        reqId = String(existingReq.id);
+        await db('access_requests').where({ id: reqId }).update({
+          applicant_type: body.applicantType,
+          full_name: fullName,
+          organization_name: orgName,
+          password_hash: passwordHash,
+          requested_role: body.requestedRole,
+          country_code: countryCode || null,
+          accreditation_ref: body.accreditationRef.trim(),
+          notes: body.notes.trim() || null,
+          status: 'PENDING',
+          reviewed_by: null,
+          reviewed_at: null,
+          created_at: db.fn.now(),
+        });
+      } else {
+        await db('access_requests').insert({
+          id: reqId,
+          applicant_type: body.applicantType,
+          full_name: fullName,
+          organization_name: orgName,
+          email,
+          password_hash: passwordHash,
+          requested_role: body.requestedRole,
+          country_code: countryCode || null,
+          accreditation_ref: body.accreditationRef.trim(),
+          notes: body.notes.trim() || null,
+          status: 'PENDING',
+        });
+      }
+
+      res.status(201).json({
+        requestId: reqId,
+        status: 'PENDING',
+        message:
+          'Your accreditation request has been submitted. Once approved by Avizaa compliance review, you can sign in immediately with the email and password you chose.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get(
+    '/platform/access-requests',
+    authenticateRequired(env),
+    async (req, res, next) => {
+      try {
+        if (!req.auth.isPlatformAdmin) {
+          res.status(403).json({
+            error: 'PLATFORM_ADMIN_REQUIRED',
+            message: 'Only Avizaa platform administrators can review accreditation requests.',
+          });
+          return;
+        }
+        const rows = await db('access_requests')
+          .select(
+            'id',
+            'applicant_type',
+            'full_name',
+            'organization_name',
+            'email',
+            'requested_role',
+            'country_code',
+            'accreditation_ref',
+            'notes',
+            'status',
+            'reviewed_at',
+            'created_at',
+          )
+          .orderByRaw("CASE WHEN status = 'PENDING' THEN 0 ELSE 1 END, created_at DESC")
+          .limit(200);
+
+        res.json({
+          requests: rows.map((r) => ({
+            id: String(r.id),
+            applicantType: String(r.applicant_type),
+            fullName: String(r.full_name),
+            organizationName: String(r.organization_name),
+            email: String(r.email),
+            requestedRole: String(r.requested_role),
+            countryCode: r.country_code ? String(r.country_code) : null,
+            accreditationRef: r.accreditation_ref ? String(r.accreditation_ref) : '',
+            notes: r.notes ? String(r.notes) : '',
+            status: String(r.status),
+            reviewedAt: r.reviewed_at ? String(r.reviewed_at) : null,
+            createdAt: String(r.created_at),
+          })),
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  router.post(
+    '/platform/access-requests/:id/review',
+    authenticateRequired(env),
+    async (req, res, next) => {
+      try {
+        if (!req.auth.isPlatformAdmin) {
+          res.status(403).json({
+            error: 'PLATFORM_ADMIN_REQUIRED',
+            message: 'Only Avizaa platform administrators can review accreditation requests.',
+          });
+          return;
+        }
+        const body = ReviewAccessRequestSchema.parse(req.body);
+        const reqRow = await db('access_requests').where({ id: String(req.params.id) }).first();
+        if (!reqRow) {
+          res.status(404).json({ error: 'NOT_FOUND', message: 'Access request not found.' });
+          return;
+        }
+
+        let userCreated = false;
+        if (body.decision === 'APPROVED') {
+          const existingUser = await userRepo.findByEmail(String(reqRow.email));
+          if (!existingUser) {
+            await db('users').insert({
+              id: crypto.randomUUID(),
+              tenant_id: null,
+              email: String(reqRow.email),
+              password_hash: String(reqRow.password_hash),
+              role: String(reqRow.requested_role),
+              access_tier: String(reqRow.requested_role),
+              organization_name: String(reqRow.organization_name),
+              is_verified: 1,
+            });
+            userCreated = true;
+          }
+        }
+
+        await db('access_requests')
+          .where({ id: String(req.params.id) })
+          .update({
+            status: body.decision,
+            reviewed_by: req.auth.userId ?? null,
+            reviewed_at: db.fn.now(),
+          });
+
+        res.json({
+          id: String(req.params.id),
+          status: body.decision,
+          userCreated,
+          email: String(reqRow.email),
+          requestedRole: String(reqRow.requested_role),
+        });
       } catch (err) {
         next(err);
       }

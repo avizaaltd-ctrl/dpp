@@ -810,4 +810,64 @@ describe('Avizaa DPP — EU Battery Passport Backend API', () => {
     expect(delPass.status).toBe(200);
     expect(delPass.body.deleted).toBe(true);
   });
+
+  it('handles technician/authority accreditation requests (pending block, platform admin 1-click approve & reject, immediate Tier 2 login)', async () => {
+    // 1. Individual technician applies via public endpoint
+    const applyRes = await request(app)
+      .post('/api/v1/public/access-requests')
+      .send({
+        applicantType: 'INDIVIDUAL',
+        fullName: 'Lukas Meyer',
+        organizationName: 'Independent EV & LMT Repair',
+        email: 'lukas.tech@example.de',
+        password: 'TechPassword!2027',
+        requestedRole: 'LEGITIMATE_INTEREST',
+        countryCode: 'DE',
+        accreditationRef: 'DE-HWK-99102',
+        notes: 'Certified HV Level 3 technician',
+      });
+    expect(applyRes.status).toBe(201);
+    expect(applyRes.body.status).toBe('PENDING');
+    const reqId = applyRes.body.requestId as string;
+
+    // 2. Applicant CANNOT log in before Platform Admin approval
+    const preLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'lukas.tech@example.de', password: 'TechPassword!2027' });
+    expect(preLogin.status).toBe(401);
+
+    // 3. Regular customer TENANT_ADMIN (Tenant B) is blocked with 403 from reviewing access requests
+    const tenantBList = await request(app)
+      .get('/api/v1/platform/access-requests')
+      .set('Authorization', `Bearer ${tenantBToken}`);
+    expect(tenantBList.status).toBe(403);
+
+    // 4. Platform Admin lists & approves in 1 click
+    const adminList = await request(app)
+      .get('/api/v1/platform/access-requests')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminList.status).toBe(200);
+    expect(adminList.body.requests.some((r: { id: string }) => r.id === reqId)).toBe(true);
+
+    const approveRes = await request(app)
+      .post(`/api/v1/platform/access-requests/${reqId}/review`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ decision: 'APPROVED' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.status).toBe('APPROVED');
+    expect(approveRes.body.userCreated).toBe(true);
+
+    // 5. Approved technician logs in immediately with chosen password & unlocks Tier 2 fields on GS1 passport
+    const postLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ email: 'lukas.tech@example.de', password: 'TechPassword!2027' });
+    expect(postLogin.status).toBe(200);
+    expect(postLogin.body.user.accessTier).toBe('LEGITIMATE_INTEREST');
+
+    const tier2Gs1 = await request(app)
+      .get(`${DEMO_GS1}?format=json`)
+      .set('Authorization', `Bearer ${postLogin.body.token}`);
+    expect(tier2Gs1.status).toBe(200);
+    expect(tier2Gs1.body.accessTierGranted).toBe('LEGITIMATE_INTEREST');
+  });
 });
