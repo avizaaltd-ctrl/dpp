@@ -121,33 +121,10 @@ export function LoginModal({ onClose, onSuccess, onNavigate }: LoginModalProps) 
           </a>
         </div>
 
-        <div className="demo-hint">
-          <strong>Read-Only Role Preview (Sample Passports):</strong>
-          <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <button
-              id="btn-fill-repairer"
-              type="button"
-              className="starter-chip"
-              onClick={() => {
-                setEmail('repairer@eurofix.eu');
-                setPassword('RepairUser!2027');
-              }}
-            >
-              Demo Technician
-            </button>
-            <button
-              id="btn-fill-authority"
-              type="button"
-              className="starter-chip"
-              onClick={() => {
-                setEmail('inspector@msa.europa.eu');
-                setPassword('Authority!2027');
-              }}
-            >
-              Demo Inspector
-            </button>
-          </div>
-        </div>
+        <p style={{ marginTop: 12, marginBottom: 0, fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+          Accredited EU repairer, recycler, or market surveillance authority? Request verified tier access via{' '}
+          <a href="mailto:support@avizaa.com">support@avizaa.com</a>.
+        </p>
       </div>
     </div>
   );
